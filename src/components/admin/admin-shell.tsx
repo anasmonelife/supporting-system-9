@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   BriefcaseBusiness,
   ChevronRight,
+  ClipboardList,
   LayoutDashboard,
   LogOut,
   MapPinned,
@@ -23,6 +24,7 @@ import { canAccessModule, canManageAdminAccounts } from "@/lib/backoffice.schema
 const navigation = [
   { to: "/admin" as const, label: "Overview", icon: LayoutDashboard },
   { to: "/admin/staff" as const, label: "Staff", icon: Users, permission: "staff:view" as const },
+  { to: "/admin/jobs" as const, label: "Jobs", icon: ClipboardList },
   {
     to: "/admin/categories" as const,
     label: "Job categories",
@@ -49,8 +51,7 @@ export function AdminShell({ access }: { access: BackOfficeAccess }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const visibleNavigation = navigation.filter((item) => {
-    if ("superAdminOnly" in item && item.superAdminOnly)
-      return canManageAdminAccounts(access.role);
+    if ("superAdminOnly" in item && item.superAdminOnly) return canManageAdminAccounts(access.role);
     if ("permission" in item && item.permission) {
       return canAccessModule(access.role, access.permissions, item.permission);
     }

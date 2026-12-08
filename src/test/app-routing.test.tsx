@@ -22,4 +22,12 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).toBe("/superadmin");
   });
+
+  it("matches the Admin Jobs management page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/admin/jobs");
+
+    expect(matches.at(-1)?.routeId).toBe("/admin/jobs");
+  });
 });

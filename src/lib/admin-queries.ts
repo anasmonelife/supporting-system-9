@@ -5,6 +5,7 @@ import {
   listAdminAccounts,
   listStaffDirectory,
 } from "@/lib/backoffice.functions";
+import { listAdminJobs } from "@/lib/jobs.functions";
 
 export const dashboardMetricsQueryOptions = queryOptions({
   queryKey: ["backoffice", "dashboard-metrics"],
@@ -19,4 +20,9 @@ export const staffDirectoryQueryOptions = queryOptions({
 export const adminAccountsQueryOptions = queryOptions({
   queryKey: ["backoffice", "administrators"],
   queryFn: () => listAdminAccounts(),
+});
+
+export const adminJobsQueryOptions = queryOptions({
+  queryKey: ["backoffice", "jobs"],
+  queryFn: () => listAdminJobs(),
 });

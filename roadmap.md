@@ -8,7 +8,7 @@
 - [x] Transfer the single Super Admin role to the requested existing account.
 - [ ] Add the dedicated email sign-in route and keep mobile sign-in limited to standard Admins.
 - [ ] Verify Super Admin dashboard sections in the preview.
-- [ ] Build the Admin Jobs page with creation form, management table, and status controls.
-- [ ] Add Jobs to the Admin sidebar and create the staff open/claimed jobs dashboard.
+- [x] Build the Admin Jobs page with creation form, management table, and status controls.
+- [ ] Create the staff open/claimed jobs dashboard.
 - [ ] Reconcile job mapping names and restore the authenticated, atomic job-claim RPC.
 - [ ] Decide whether staff need a separate sign-in page; current sign-in remains Admin-only.
