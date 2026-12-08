@@ -61,9 +61,10 @@ export type JobsDatabase = Omit<Database, "public"> & {
     > & {
       jobs: LocalTable<
         JobRow,
-        Omit<JobRow, "id" | "current_applied_count" | "created_at" | "updated_at"> & {
+        Omit<JobRow, "id" | "current_applied_count" | "created_at" | "updated_at" | "status"> & {
           id?: string;
           current_applied_count?: number;
+          status?: JobStatus;
           created_at?: string;
           updated_at?: string;
         },
