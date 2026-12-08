@@ -42,6 +42,42 @@ export type Database = {
         }
         Relationships: []
       }
+      job_applications: {
+        Row: {
+          created_at: string
+          id: string
+          job_id: string
+          staff_id: string
+          status: Database["public"]["Enums"]["job_application_status"]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          job_id: string
+          staff_id: string
+          status?: Database["public"]["Enums"]["job_application_status"]
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          job_id?: string
+          staff_id?: string
+          status?: Database["public"]["Enums"]["job_application_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_applications_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_categories: {
         Row: {
           created_at: string
@@ -72,6 +108,143 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      job_category_mappings: {
+        Row: {
+          category_id: string
+          created_at: string
+          job_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          category_id: string
+          created_at?: string
+          job_id: string
+          updated_at?: string
+        }
+        Update: {
+          category_id?: string
+          created_at?: string
+          job_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_category_mappings_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "job_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_category_mappings_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_private_details: {
+        Row: {
+          contact_person_name: string
+          contact_phone_number: string
+          created_at: string
+          job_explanation: string
+          job_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          contact_person_name: string
+          contact_phone_number: string
+          created_at?: string
+          job_explanation: string
+          job_id: string
+          updated_at?: string
+        }
+        Update: {
+          contact_person_name?: string
+          contact_phone_number?: string
+          created_at?: string
+          job_explanation?: string
+          job_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_private_details_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      jobs: {
+        Row: {
+          available_slots: number
+          created_at: string
+          created_by: string | null
+          current_applied_count: number
+          end_date: string
+          id: string
+          panchayath_id: string
+          short_description: string
+          start_date: string
+          status: Database["public"]["Enums"]["job_status"]
+          title: string
+          updated_at: string
+          ward_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          available_slots?: number
+          created_at?: string
+          created_by?: string | null
+          current_applied_count?: number
+          end_date: string
+          id?: string
+          panchayath_id: string
+          short_description: string
+          start_date: string
+          status?: Database["public"]["Enums"]["job_status"]
+          title: string
+          updated_at?: string
+          ward_id: string
+        }
+        Update: {
+          available_slots?: number
+          created_at?: string
+          created_by?: string | null
+          current_applied_count?: number
+          end_date?: string
+          id?: string
+          panchayath_id?: string
+          short_description?: string
+          start_date?: string
+          status?: Database["public"]["Enums"]["job_status"]
+          title?: string
+          updated_at?: string
+          ward_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jobs_panchayath_id_fkey"
+            columns: ["panchayath_id"]
+            isOneToOne: false
+            referencedRelation: "panchayaths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "jobs_ward_id_fkey"
+            columns: ["ward_id"]
+            isOneToOne: false
+            referencedRelation: "wards"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       panchayaths: {
         Row: {
@@ -264,6 +437,7 @@ export type Database = {
     }
     Functions: {
       claim_first_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      claim_job_slot: { Args: { _job_id: string }; Returns: string }
       has_permission: {
         Args: {
           _permission: Database["public"]["Enums"]["admin_permission"]
@@ -286,6 +460,8 @@ export type Database = {
         | "categories:manage"
         | "locations:manage"
       app_role: "super_admin" | "admin" | "staff"
+      job_application_status: "applied"
+      job_status: "open" | "locked" | "closed"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -420,6 +596,8 @@ export const Constants = {
         "locations:manage",
       ],
       app_role: ["super_admin", "admin", "staff"],
+      job_application_status: ["applied"],
+      job_status: ["open", "locked", "closed"],
     },
   },
 } as const
