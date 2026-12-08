@@ -8,3 +8,4 @@
 - [x] Transfer the single Super Admin role to the requested existing account.
 - [ ] Add the dedicated email sign-in route and keep mobile sign-in limited to standard Admins.
 - [ ] Verify Super Admin dashboard sections in the preview.
+- [ ] Build jobs, secure slot claiming, admin job management, and the staff dashboard.
