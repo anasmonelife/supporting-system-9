@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+
+import { getRemainingSlots, hasOpenSlot } from "./job-utils";
+import { jobCreateSchema } from "./jobs.schemas";
+
+const validJob = {
+  title: "Community outreach",
+  short_description: "Support a local public service event.",
+  job_explanation: "Meet the team at the ward office before the event.",
+  contact_person_name: "Asha Kumar",
+  contact_phone_number: "9876543210",
+  category_ids: ["123e4567-e89b-12d3-a456-426614174002"],
+  start_date: "2026-12-10",
+  end_date: "2026-12-11",
+  panchayath_id: "123e4567-e89b-12d3-a456-426614174000",
+  ward_id: "123e4567-e89b-12d3-a456-426614174001",
+  available_slots: 5,
+};
+
+describe("job management rules", () => {
+  it("requires at least one available staff slot", () => {
+    expect(jobCreateSchema.safeParse(validJob).success).toBe(true);
+    expect(jobCreateSchema.safeParse({ ...validJob, available_slots: 0 }).success).toBe(false);
+  });
+
+  it("shows one remaining slot when four of five places are taken", () => {
+    expect(getRemainingSlots(5, 4)).toBe(1);
+    expect(hasOpenSlot(5, 4)).toBe(true);
+  });
+
+  it("shows no remaining slots when five of five places are taken", () => {
+    expect(getRemainingSlots(5, 5)).toBe(0);
+    expect(hasOpenSlot(5, 5)).toBe(false);
+  });
+});

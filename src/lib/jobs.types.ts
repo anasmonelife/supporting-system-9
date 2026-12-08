@@ -1,0 +1,112 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/integrations/supabase/types";
+
+export type JobStatus = "open" | "locked" | "closed";
+export type JobApplicationStatus = "applied";
+
+type LocalTable<Row, Insert, Update> = {
+  Row: Row;
+  Insert: Insert;
+  Update: Update;
+  Relationships: [];
+};
+
+type JobRow = {
+  id: string;
+  title: string;
+  short_description: string;
+  start_date: string;
+  end_date: string;
+  panchayath_id: string;
+  ward_id: string;
+  available_slots: number;
+  current_applied_count: number;
+  status: JobStatus;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type JobPrivateDetailsRow = {
+  job_id: string;
+  job_explanation: string;
+  contact_person_name: string;
+  contact_phone_number: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type JobCategoryAssignmentRow = {
+  job_id: string;
+  category_id: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type JobApplicationRow = {
+  id: string;
+  job_id: string;
+  staff_id: string;
+  status: JobApplicationStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export type JobsDatabase = Omit<Database, "public"> & {
+  public: Omit<Database["public"], "Tables" | "Functions" | "Enums"> & {
+    Tables: Pick<
+      Database["public"]["Tables"],
+      "job_categories" | "panchayaths" | "wards" | "staff_members" | "profiles"
+    > & {
+      jobs: LocalTable<
+        JobRow,
+        Omit<JobRow, "id" | "current_applied_count" | "created_at" | "updated_at"> & {
+          id?: string;
+          current_applied_count?: number;
+          created_at?: string;
+          updated_at?: string;
+        },
+        Partial<JobRow>
+      >;
+      job_private_details: LocalTable<
+        JobPrivateDetailsRow,
+        Omit<JobPrivateDetailsRow, "created_at" | "updated_at"> & {
+          created_at?: string;
+          updated_at?: string;
+        },
+        Partial<JobPrivateDetailsRow>
+      >;
+      job_category_assignments: LocalTable<
+        JobCategoryAssignmentRow,
+        Omit<JobCategoryAssignmentRow, "created_at" | "updated_at"> & {
+          created_at?: string;
+          updated_at?: string;
+        },
+        Partial<JobCategoryAssignmentRow>
+      >;
+      job_applications: LocalTable<
+        JobApplicationRow,
+        Omit<JobApplicationRow, "id" | "created_at" | "updated_at"> & {
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+        },
+        Partial<JobApplicationRow>
+      >;
+    };
+    Functions: Database["public"]["Functions"] & {
+      claim_job: { Args: { _job_id: string }; Returns: string };
+    };
+    Enums: Database["public"]["Enums"] & {
+      job_status: JobStatus;
+      job_application_status: JobApplicationStatus;
+    };
+  };
+};
+
+export type JobsClient = SupabaseClient<JobsDatabase>;
+
+export function asJobsClient(client: SupabaseClient<Database>): JobsClient {
+  return client as unknown as JobsClient;
+}

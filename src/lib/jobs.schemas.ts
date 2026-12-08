@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+import type { JobStatus } from "./jobs.types";
+
+function isCalendarDate(value: string) {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+const calendarDateSchema = z.string().refine(isCalendarDate, "Enter a valid date.");
+
+export const jobCreateSchema = z
+  .object({
+    title: z.string().trim().min(2, "Enter a job title.").max(150),
+    short_description: z.string().trim().min(2, "Enter a short description.").max(500),
+    job_explanation: z.string().trim().min(2, "Enter the full job explanation.").max(5000),
+    contact_person_name: z.string().trim().min(2, "Enter a contact person.").max(120),
+    contact_phone_number: z.string().regex(/^\d{10}$/, "Enter a 10-digit mobile number."),
+    category_ids: z.array(z.string().uuid()).min(1, "Choose at least one job category."),
+    start_date: calendarDateSchema,
+    end_date: calendarDateSchema,
+    panchayath_id: z.string().uuid(),
+    ward_id: z.string().uuid(),
+    available_slots: z.coerce.number().int().min(1, "Provide at least one staff slot."),
+  })
+  .refine((value) => new Set(value.category_ids).size === value.category_ids.length, {
+    path: ["category_ids"],
+    message: "Remove duplicate categories.",
+  })
+  .refine((value) => value.end_date >= value.start_date, {
+    path: ["end_date"],
+    message: "End date must be on or after the start date.",
+  });
+
+export const jobStatusSchema = z.object({
+  job_id: z.string().uuid(),
+  status: z.enum(["open", "locked", "closed"] satisfies [JobStatus, ...JobStatus[]]),
+});
+
+export const claimJobSchema = z.object({ job_id: z.string().uuid() });
+
+export type JobCreateInput = z.infer<typeof jobCreateSchema>;
