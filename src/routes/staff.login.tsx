@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { signInWithMobile } from "@/lib/backoffice.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +21,7 @@ export const Route = createFileRoute("/staff/login")({
 
 function StaffLoginPage() {
   const navigate = useNavigate();
+  const signInMobile = useServerFn(signInWithMobile);
   const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -31,23 +34,30 @@ function StaffLoginPage() {
 
     try {
       const cleanMobile = mobile.replace(/\D/g, "");
-      const email = `${cleanMobile}@staff.local`;
+      if (cleanMobile.length !== 10) {
+        throw new Error("Enter a valid 10-digit mobile number.");
+      }
 
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
+      // 1. Authenticate via server-side mobile helper
+      const session = await signInMobile({
+        data: {
+          mobile_number: cleanMobile,
+          password,
+        },
       });
 
-      if (signInError) throw new Error("Invalid mobile number or password.");
+      // 2. Set the client session
+      const { error: sessionError } = await supabase.auth.setSession(session);
+      if (sessionError) throw new Error("Could not initialize your session. Please try again.");
 
-      const userId = data.user?.id;
-      if (!userId) throw new Error("Authentication failed.");
+      // 3. Verify the user has the staff role
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Authentication failed.");
 
-      // Verify active staff role
       const { data: roleData, error: roleError } = await supabase
         .from("user_roles")
         .select("role")
-        .eq("user_id", userId)
+        .eq("user_id", user.id)
         .eq("role", "staff")
         .maybeSingle();
 
@@ -58,7 +68,7 @@ function StaffLoginPage() {
 
       navigate({ to: "/staff" });
     } catch (err: any) {
-      setError(err.message || "Login failed.");
+      setError(err.message || "Invalid mobile number or password.");
     } finally {
       setLoading(false);
     }
@@ -69,7 +79,7 @@ function StaffLoginPage() {
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <CardTitle className="text-2xl font-bold">Staff Portal Sign In</CardTitle>
-          <CardDescription>Enter your mobile number and password to view matched jobs.</CardDescription>
+          <CardDescription>Enter your 10-digit mobile number and password.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleLogin} className="space-y-4">
@@ -81,14 +91,19 @@ function StaffLoginPage() {
             )}
             <div className="space-y-1.5">
               <Label htmlFor="mobile">Mobile Number</Label>
-              <Input
-                id="mobile"
-                type="tel"
-                placeholder="10-digit mobile number"
-                value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
-                required
-              />
+              <div className="flex items-center rounded-md border border-input bg-background focus-within:ring-1 focus-within:ring-ring">
+                <span className="border-r px-3 py-2 text-sm text-muted-foreground">+91</span>
+                <Input
+                  id="mobile"
+                  type="tel"
+                  className="border-0 shadow-none focus-visible:ring-0"
+                  placeholder="10-digit number"
+                  maxLength={10}
+                  value={mobile}
+                  onChange={(e) => setMobile(e.target.value)}
+                  required
+                />
+              </div>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="password">Password</Label>
