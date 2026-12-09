@@ -1,3 +1,24 @@
+import {
+  Calendar,
+  ClipboardList,
+  Eye,
+  MapPin,
+  Phone,
+  RotateCcw,
+  User,
+  Users,
+  X,
+} from "lucide-react";
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+
 import { useState, type FormEvent } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
