@@ -37,7 +37,7 @@ type JobPrivateDetailsRow = {
   updated_at: string;
 };
 
-type JobCategoryAssignmentRow = {
+type JobCategoryMappingRow = {
   job_id: string;
   category_id: string;
   created_at: string;
@@ -78,13 +78,13 @@ export type JobsDatabase = Omit<Database, "public"> & {
         },
         Partial<JobPrivateDetailsRow>
       >;
-      job_category_assignments: LocalTable<
-        JobCategoryAssignmentRow,
-        Omit<JobCategoryAssignmentRow, "created_at" | "updated_at"> & {
+      job_category_mappings: LocalTable<
+        JobCategoryMappingRow,
+        Omit<JobCategoryMappingRow, "created_at" | "updated_at"> & {
           created_at?: string;
           updated_at?: string;
         },
-        Partial<JobCategoryAssignmentRow>
+        Partial<JobCategoryMappingRow>
       >;
       job_applications: LocalTable<
         JobApplicationRow,
@@ -97,7 +97,7 @@ export type JobsDatabase = Omit<Database, "public"> & {
       >;
     };
     Functions: Database["public"]["Functions"] & {
-      claim_job: { Args: { _job_id: string }; Returns: string };
+      claim_job_slot: { Args: { _job_id: string }; Returns: string };
     };
     Enums: Database["public"]["Enums"] & {
       job_status: JobStatus;

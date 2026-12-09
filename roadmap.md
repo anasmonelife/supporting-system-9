@@ -11,4 +11,5 @@
 - [x] Build the Admin Jobs page with creation form, management table, and status controls.
 - [ ] Create the staff open/claimed jobs dashboard.
 - [ ] Reconcile job mapping names and restore the authenticated, atomic job-claim RPC.
-- [ ] Decide whether staff need a separate sign-in page; current sign-in remains Admin-only.
+- [x] Confirm a separate staff mobile sign-in while keeping Admin sign-in restricted to administrators.
+- [ ] Build the staff mobile sign-in page and role-based entry to `/staff`.

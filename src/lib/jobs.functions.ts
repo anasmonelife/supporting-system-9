@@ -81,7 +81,7 @@ export const listAdminJobs = createServerFn({ method: "GET" })
     const [detailsResult, assignmentsResult, applicationsResult, panchayathsResult, wardsResult] =
       await Promise.all([
         db.from("job_private_details").select("*").in("job_id", jobIds),
-        db.from("job_category_assignments").select("job_id, category_id").in("job_id", jobIds),
+        db.from("job_category_mappings").select("job_id, category_id").in("job_id", jobIds),
         db
           .from("job_applications")
           .select("job_id, staff_id, created_at")
@@ -275,7 +275,7 @@ export const listStaffJobs = createServerFn({ method: "GET" })
 
     const jobIds = jobs.map((job) => job.id);
     const [assignmentsResult, detailsResult, panchayathsResult, wardsResult] = await Promise.all([
-      db.from("job_category_assignments").select("job_id, category_id").in("job_id", jobIds),
+      db.from("job_category_mappings").select("job_id, category_id").in("job_id", jobIds),
       claimedIds.length
         ? db.from("job_private_details").select("*").in("job_id", claimedIds)
         : Promise.resolve({ data: [], error: null }),
@@ -345,7 +345,7 @@ export const claimJob = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = asJobsClient(context.supabase);
     await assertActiveStaff(db, context.userId);
-    const { data: result, error } = await db.rpc("claim_job", { _job_id: data.job_id });
+    const { data: result, error } = await db.rpc("claim_job_slot", { _job_id: data.job_id });
     if (error) throw new Error("Could not claim this job. Refresh and try again.");
     return { status: result };
   });

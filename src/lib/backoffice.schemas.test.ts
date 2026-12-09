@@ -7,6 +7,7 @@ import {
   normalizeAdminPermissions,
   superAdminLoginSchema,
   canManageAdminAccounts,
+  canAccessStaffDashboard,
   isStandardAdmin,
   staffCreateSchema,
 } from "./backoffice.schemas";
@@ -48,6 +49,12 @@ describe("back-office access and form rules", () => {
     expect(isStandardAdmin("admin")).toBe(true);
     expect(isStandardAdmin("super_admin")).toBe(false);
     expect(isStandardAdmin("staff")).toBe(false);
+  });
+
+  it("allows the staff dashboard only for active staff accounts", () => {
+    expect(canAccessStaffDashboard("staff", true)).toBe(true);
+    expect(canAccessStaffDashboard("staff", false)).toBe(false);
+    expect(canAccessStaffDashboard("admin", true)).toBe(false);
   });
 
   it("accepts first Super Admin details without collecting an email", () => {

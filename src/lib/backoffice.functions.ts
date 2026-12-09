@@ -194,6 +194,15 @@ export const getCurrentUserAccess = createServerFn({ method: "GET" })
           : undefined;
     if (!role) return null;
 
+    if (role === "staff") {
+      const { data: staffMember, error: staffError } = await context.supabase
+        .from("staff_members")
+        .select("is_active")
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      if (staffError || !staffMember?.is_active) return null;
+    }
+
     let permissions: AdminPermission[] = [];
     if (role === "admin") {
       const { data: permissionRows, error: permissionError } = await context.supabase

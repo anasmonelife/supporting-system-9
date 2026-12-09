@@ -109,6 +109,13 @@ export function isStandardAdmin(role: AppRole | null | undefined): role is "admi
   return role === "admin";
 }
 
+export function canAccessStaffDashboard(
+  role: AppRole | null | undefined,
+  staffRecordIsActive: boolean,
+) {
+  return role === "staff" && staffRecordIsActive;
+}
+
 export function canManageAdminAccounts(role: AppRole | null | undefined) {
   return role === "super_admin";
 }

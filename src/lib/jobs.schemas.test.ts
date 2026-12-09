@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getRemainingSlots, hasOpenSlot } from "./job-utils";
+import { getRemainingSlots, hasOpenSlot, parseJobClaimResult } from "./job-utils";
 import { jobCreateSchema } from "./jobs.schemas";
 
 const validJob = {
@@ -31,5 +31,18 @@ describe("job management rules", () => {
   it("shows no remaining slots when five of five places are taken", () => {
     expect(getRemainingSlots(5, 5)).toBe(0);
     expect(hasOpenSlot(5, 5)).toBe(false);
+  });
+
+  it("never reports a negative number of remaining slots", () => {
+    expect(getRemainingSlots(5, 7)).toBe(0);
+    expect(hasOpenSlot(5, 7)).toBe(false);
+  });
+
+  it("distinguishes confirmed, repeated, unavailable, and unknown claim results", () => {
+    expect(parseJobClaimResult("claimed")).toBe("claimed");
+    expect(parseJobClaimResult("already_claimed")).toBe("already_claimed");
+    expect(parseJobClaimResult("closed")).toBe("closed");
+    expect(parseJobClaimResult("full")).toBe("full");
+    expect(parseJobClaimResult("unexpected")).toBe("unknown");
   });
 });
