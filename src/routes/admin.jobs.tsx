@@ -323,6 +323,7 @@ function JobDetailDialog({
 }
 
 function AdminJobsPage() {
+  const [selectedJob, setSelectedJob] = useState<AdminJob | null>(null);
   const { data: jobs } = useSuspenseQuery(adminJobsQueryOptions);
   const { data: categories } = useSuspenseQuery(categoriesQueryOptions);
   const { data: locations } = useSuspenseQuery(locationsQueryOptions);
