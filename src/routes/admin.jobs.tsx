@@ -129,7 +129,17 @@ function JobStatusAction({
   );
 }
 
-function JobRow({
+function JobRow({jobs.map((job) => (
+  <JobRow
+    key={job.id}
+    job={job}
+    busy={busyJobId === job.id}
+    onChange={(jobId, status) => void changeStatus(jobId, status)}
+    onSelect={setSelectedJob}
+  />
+))}
+
+  {
   job,
   busy,
   onChange,
