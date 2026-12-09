@@ -433,14 +433,48 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      job_category_assignments: {
+        Row: {
+          category_id: string | null
+          created_at: string | null
+          job_id: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          category_id?: string | null
+          created_at?: string | null
+          job_id?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          category_id?: string | null
+          created_at?: string | null
+          job_id?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_category_mappings_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "job_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_category_mappings_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       claim_first_super_admin: { Args: { _user_id: string }; Returns: boolean }
-      claim_job_slot: {
-        Args: { _job_id: string; _staff_id: string }
-        Returns: string
-      }
+      claim_job: { Args: { _job_id: string }; Returns: string }
+      claim_job_slot: { Args: { _job_id: string }; Returns: string }
       has_permission: {
         Args: {
           _permission: Database["public"]["Enums"]["admin_permission"]
