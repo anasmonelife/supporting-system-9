@@ -118,7 +118,10 @@ function JobStatusAction({
       variant="outline"
       size="sm"
       disabled={busy || (nextStatus === "open" && job.current_applied_count >= job.available_slots)}
-      onClick={() => onChange(job.id, nextStatus)}
+      onClick={(e) => {
+        e.stopPropagation();
+        onChange(job.id, nextStatus);
+      }}
     >
       <Icon aria-hidden="true" />
       {label}
@@ -170,13 +173,16 @@ function JobRow({
         {job.current_applied_count} / {job.available_slots}
       </TableCell>
       <TableCell>{job.current_applied_count}</TableCell>
-      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+      <TableCell className="text-right">
         <div className="flex items-center justify-end gap-2">
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => onSelect(job)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(job);
+            }}
           >
             <Eye className="size-4" />
             <span className="sr-only sm:not-sr-only sm:ml-1">View</span>
@@ -199,105 +205,115 @@ function JobDetailDialog({
   busy: boolean;
   onStatusChange: (jobId: string, status: "open" | "closed") => void;
 }) {
-  if (!job) return null;
-
   return (
-    <Dialog open={Boolean(job)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <DialogHeader>
-          <div className="flex items-center gap-2">
-            <StatusBadge status={job.status} />
-            <span className="text-xs text-muted-foreground">ID: {job.id.slice(0, 8)}</span>
-          </div>
-          <DialogTitle className="text-xl font-bold">{job.title}</DialogTitle>
-          <DialogDescription>{job.short_description}</DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-5 py-2 text-sm">
-          <div className="grid gap-3 rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
+    <Dialog
+      open={Boolean(job)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      {job && (
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
             <div className="flex items-center gap-2">
-              <MapPin className="size-4 text-muted-foreground" />
-              <span>{job.location}</span>
+              <StatusBadge status={job.status} />
+              <span className="text-xs text-muted-foreground">ID: {job.id.slice(0, 8)}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <Calendar className="size-4 text-muted-foreground" />
-              <span>{job.start_date} to {job.end_date}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Users className="size-4 text-muted-foreground" />
-              <span>Slots: <strong>{job.current_applied_count}</strong> of <strong>{job.available_slots}</strong> filled</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1">
-              {job.category_names.map((cat, idx) => (
-                <Badge key={idx} variant="secondary" className="text-xs">
-                  {cat}
-                </Badge>
-              ))}
-            </div>
-          </div>
+            <DialogTitle className="text-xl font-bold">{job.title}</DialogTitle>
+            <DialogDescription>{job.short_description}</DialogDescription>
+          </DialogHeader>
 
-          <div>
-            <h4 className="mb-1 font-semibold text-foreground">Detailed Explanation</h4>
-            <div className="rounded-md border bg-background p-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-              {job.details?.job_explanation || "No extended explanation provided."}
-            </div>
-          </div>
-
-          <div>
-            <h4 className="mb-2 font-semibold text-foreground">Contact Information</h4>
-            <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
+          <div className="space-y-5 py-2 text-sm">
+            <div className="grid gap-3 rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
               <div className="flex items-center gap-2">
-                <User className="size-4 text-muted-foreground" />
+                <MapPin className="size-4 text-muted-foreground" />
+                <span>{job.location}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Calendar className="size-4 text-muted-foreground" />
                 <span>
-                  <strong>Name:</strong> {job.details?.contact_person_name || "—"}
+                  {job.start_date} to {job.end_date}
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <Phone className="size-4 text-muted-foreground" />
+                <Users className="size-4 text-muted-foreground" />
                 <span>
-                  <strong>Phone:</strong> {job.details?.contact_phone_number || "—"}
+                  Slots: <strong>{job.current_applied_count}</strong> of{" "}
+                  <strong>{job.available_slots}</strong> filled
                 </span>
               </div>
-            </div>
-          </div>
-
-          <div>
-            <h4 className="mb-2 font-semibold text-foreground">
-              Assigned Staff ({job.applicants.length})
-            </h4>
-            {job.applicants.length === 0 ? (
-              <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-                No staff members have claimed this job yet.
-              </p>
-            ) : (
-              <div className="divide-y rounded-md border">
-                {job.applicants.map((staff) => (
-                  <div key={staff.staff_id} className="flex items-center justify-between p-2.5">
-                    <span className="font-medium">{staff.full_name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      Applied {new Date(staff.applied_at).toLocaleDateString()}
-                    </span>
-                  </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {job.category_names.map((cat, idx) => (
+                  <Badge key={idx} variant="secondary" className="text-xs">
+                    {cat}
+                  </Badge>
                 ))}
               </div>
-            )}
-          </div>
-        </div>
+            </div>
 
-        <div className="flex items-center justify-between border-t pt-4">
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Close
-          </Button>
-          <JobStatusAction
-            job={job}
-            busy={busy}
-            onChange={(jobId, nextStatus) => {
-              onStatusChange(jobId, nextStatus);
-              onClose();
-            }}
-          />
-        </div>
-      </DialogContent>
+            <div>
+              <h4 className="mb-1 font-semibold text-foreground">Detailed Explanation</h4>
+              <div className="rounded-md border bg-background p-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                {job.details?.job_explanation || "No extended explanation provided."}
+              </div>
+            </div>
+
+            <div>
+              <h4 className="mb-2 font-semibold text-foreground">Contact Information</h4>
+              <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
+                <div className="flex items-center gap-2">
+                  <User className="size-4 text-muted-foreground" />
+                  <span>
+                    <strong>Name:</strong> {job.details?.contact_person_name || "—"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Phone className="size-4 text-muted-foreground" />
+                  <span>
+                    <strong>Phone:</strong> {job.details?.contact_phone_number || "—"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h4 className="mb-2 font-semibold text-foreground">
+                Assigned Staff ({job.applicants.length})
+              </h4>
+              {job.applicants.length === 0 ? (
+                <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+                  No staff members have claimed this job yet.
+                </p>
+              ) : (
+                <div className="divide-y rounded-md border">
+                  {job.applicants.map((staff) => (
+                    <div key={staff.staff_id} className="flex items-center justify-between p-2.5">
+                      <span className="font-medium">{staff.full_name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        Applied {new Date(staff.applied_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between border-t pt-4">
+            <Button variant="outline" size="sm" onClick={onClose}>
+              Close
+            </Button>
+            <JobStatusAction
+              job={job}
+              busy={busy}
+              onChange={(jobId, nextStatus) => {
+                onStatusChange(jobId, nextStatus);
+                onClose();
+              }}
+            />
+          </div>
+        </DialogContent>
+      )}
     </Dialog>
   );
 }
