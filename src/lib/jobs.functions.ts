@@ -211,7 +211,7 @@ export const createJob = createServerFn({ method: "POST" })
       contact_person_name: data.contact_person_name,
       contact_phone_number: data.contact_phone_number,
     });
-    const { error: assignmentsError } = await db.from("job_category_assignments").insert(
+    const { error: assignmentsError } = await db.from("job_category_mappings").insert(
       data.category_ids.map((category_id) => ({ job_id: job.id, category_id })),
     );
     if (detailsError || assignmentsError) {
