@@ -1,3 +1,7 @@
+import { useState, type FormEvent } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import {
   Calendar,
   ClipboardList,
@@ -10,6 +14,11 @@ import {
   X,
 } from "lucide-react";
 
+import { AdminPageHeader, FormField, InlineError } from "@/components/admin/admin-shared";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -17,19 +26,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-
-
-import { useState, type FormEvent } from "react";
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-
-import { useServerFn } from "@tanstack/react-start";
-
-import { AdminPageHeader, FormField, InlineError } from "@/components/admin/admin-shared";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -100,6 +96,7 @@ function StatusBadge({ status }: { status: JobStatus }) {
     </Badge>
   );
 }
+
 function JobStatusAction({
   job,
   busy,
@@ -129,17 +126,7 @@ function JobStatusAction({
   );
 }
 
-function JobRow({jobs.map((job) => (
-  <JobRow
-    key={job.id}
-    job={job}
-    busy={busyJobId === job.id}
-    onChange={(jobId, status) => void changeStatus(jobId, status)}
-    onSelect={setSelectedJob}
-  />
-))}
-
-  {
+function JobRow({
   job,
   busy,
   onChange,
@@ -312,23 +299,6 @@ function JobDetailDialog({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-          ))}
-        </div>
-      </TableCell>
-      <TableCell>
-        <StatusBadge status={job.status} />
-      </TableCell>
-      <TableCell className="whitespace-nowrap">
-        {job.current_applied_count} / {job.available_slots}
-      </TableCell>
-      <TableCell>{job.current_applied_count}</TableCell>
-      <TableCell className="text-right">
-        <JobStatusAction job={job} busy={busy} onChange={onChange} />
-      </TableCell>
-    </TableRow>
   );
 }
 
@@ -621,6 +591,7 @@ function AdminJobsPage() {
                     job={job}
                     busy={busyJobId === job.id}
                     onChange={(jobId, status) => void changeStatus(jobId, status)}
+                    onSelect={setSelectedJob}
                   />
                 ))}
               </TableBody>
@@ -628,6 +599,13 @@ function AdminJobsPage() {
           </div>
         )}
       </section>
+
+      <JobDetailDialog
+        job={selectedJob}
+        onClose={() => setSelectedJob(null)}
+        busy={busyJobId === selectedJob?.id}
+        onStatusChange={(jobId, status) => void changeStatus(jobId, status)}
+      />
     </>
   );
 }
