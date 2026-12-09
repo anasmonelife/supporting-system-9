@@ -109,7 +109,70 @@ function JobStatusAction({
   job: AdminJob;
   busy: boolean;
   onChange: (jobId: string, status: "open" | "closed") => void;
+}) 
+function JobRow({
+  job,
+  busy,
+  onChange,
+  onSelect,
+}: {
+  job: AdminJob;
+  busy: boolean;
+  onChange: (jobId: string, status: "open" | "closed") => void;
+  onSelect: (job: AdminJob) => void;
 }) {
+  return (
+    <TableRow
+      className="cursor-pointer transition-colors hover:bg-muted/50"
+      onClick={() => onSelect(job)}
+    >
+      <TableCell className="min-w-52">
+        <p className="font-medium text-foreground hover:underline">{job.title}</p>
+        <p className="mt-1 max-w-xs truncate text-sm text-muted-foreground">
+          {job.short_description}
+        </p>
+      </TableCell>
+      <TableCell className="min-w-48">
+        <p>{job.location}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {job.start_date} – {job.end_date}
+        </p>
+      </TableCell>
+      <TableCell className="min-w-40">
+        <div className="flex flex-wrap gap-1">
+          {job.category_names.map((name, index) => (
+            <Badge key={`${job.id}-${name}-${index}`} variant="outline">
+              {name}
+            </Badge>
+          ))}
+        </div>
+      </TableCell>
+      <TableCell>
+        <StatusBadge status={job.status} />
+      </TableCell>
+      <TableCell className="whitespace-nowrap">
+        {job.current_applied_count} / {job.available_slots}
+      </TableCell>
+      <TableCell>{job.current_applied_count}</TableCell>
+      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onSelect(job)}
+          >
+            <Eye className="size-4" />
+            <span className="sr-only sm:not-sr-only sm:ml-1">View</span>
+          </Button>
+          <JobStatusAction job={job} busy={busy} onChange={onChange} />
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+{
   if (job.status === "locked")
     return <span className="text-sm text-muted-foreground">All slots filled</span>;
   const nextStatus = job.status === "open" ? "closed" : "open";
