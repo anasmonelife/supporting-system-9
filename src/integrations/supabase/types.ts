@@ -437,9 +437,7 @@ export type Database = {
     }
     Functions: {
       claim_first_super_admin: { Args: { _user_id: string }; Returns: boolean }
-      claim_job_slot:
-        | { Args: { _job_id: string }; Returns: string }
-        | { Args: { _job_id: string; _staff_id: string }; Returns: string }
+      claim_job_slot: { Args: { _job_id: string }; Returns: string }
       has_permission: {
         Args: {
           _permission: Database["public"]["Enums"]["admin_permission"]
