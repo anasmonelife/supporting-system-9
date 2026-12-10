@@ -100,6 +100,13 @@ function StaffPage() {
   const activeWards = locations.wards.filter(
     (ward) => ward.panchayath_id === selectedPanchayath && ward.is_active,
   );
+  const selectedPanchayath = locations.panchayaths.find(
+  (p) => p.id === formPanchayathId
+);
+const staffWardOptions = selectedPanchayath
+  ? createWardNumbers(selectedPanchayath.ward_count)
+  : [];
+
   const filteredStaff = staff.filter((member) => {
     const textMatch = `${member.full_name} ${member.mobile_number}`
       .toLowerCase()
