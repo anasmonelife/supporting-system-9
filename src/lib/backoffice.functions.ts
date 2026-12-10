@@ -166,25 +166,27 @@ export const createFirstSuperAdmin = createServerFn({ method: "POST" })
 export const getCurrentUserAccess = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<BackOfficeAccess | null> => {
-    const { data: authData, error: authError } = await context.supabase.auth.getUser();
-    if (authError || !authData.user) return null;
+    // 1. Fetch profile, roles, and permissions concurrently
+    const [profileResult, rolesResult, permissionsResult] = await Promise.all([
+      context.supabase
+        .from("profiles")
+        .select("full_name, mobile_number, is_active")
+        .eq("user_id", context.userId)
+        .maybeSingle(),
+      context.supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", context.userId),
+      context.supabase
+        .from("admin_permissions")
+        .select("permission")
+        .eq("user_id", context.userId),
+    ]);
 
-    const { data: profile, error: profileError } = await context.supabase
-      .from("profiles")
-      .select("full_name, mobile_number, is_active")
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (profileError || !profile?.is_active) return null;
+    if (profileResult.error || !profileResult.data?.is_active) return null;
+    if (rolesResult.error) return null;
 
-    const { data: roleRows, error: roleError } = await context.supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", context.userId);
-    if (roleError) return null;
-
-    const roles = roleRows ?? [];
-    const hasSuperAdmin = roles.some((row) => row.role === "super_admin");
-
+    const roles = rolesResult.data ?? [];
     const role: AppRole | undefined = roles.some((row) => row.role === "super_admin")
       ? "super_admin"
       : roles.some((row) => row.role === "admin")
@@ -203,20 +205,15 @@ export const getCurrentUserAccess = createServerFn({ method: "GET" })
       if (staffError || !staffMember?.is_active) return null;
     }
 
-    let permissions: AdminPermission[] = [];
-    if (role === "admin") {
-      const { data: permissionRows, error: permissionError } = await context.supabase
-        .from("admin_permissions")
-        .select("permission")
-        .eq("user_id", context.userId);
-      if (permissionError) return null;
-      permissions = normalizeAdminPermissions((permissionRows ?? []).map((row) => row.permission));
-    }
+    const permissions =
+      role === "admin"
+        ? normalizeAdminPermissions((permissionsResult.data ?? []).map((row) => row.permission))
+        : [];
 
     return {
       userId: context.userId,
-      fullName: profile.full_name,
-      mobileNumber: profile.mobile_number,
+      fullName: profileResult.data.full_name,
+      mobileNumber: profileResult.data.mobile_number,
       role,
       permissions,
     };
