@@ -7,6 +7,7 @@ import {
   Eye,
   MapPin,
   Phone,
+  Plus,
   RotateCcw,
   User,
   Users,
@@ -146,7 +147,7 @@ function JobRow({
         </p>
       </TableCell>
       <TableCell className="min-w-48">
-        <p>{job.location}</p>
+        <p className="font-medium text-xs">{job.location}</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {job.start_date} – {job.end_date}
         </p>
@@ -245,46 +246,43 @@ function JobDetailDialog({
               </div>
             </div>
 
-            <div>
-              <h4 className="mb-1 font-semibold text-foreground">Detailed Explanation</h4>
-              <div className="rounded-md border bg-background p-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                {job.details?.job_explanation || "No extended explanation provided."}
-              </div>
-            </div>
-
-            <div>
-              <h4 className="mb-2 font-semibold text-foreground">Contact Information</h4>
-              <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
-                <div className="flex items-center gap-2">
-                  <User className="size-4 text-muted-foreground" />
-                  <span>
-                    <strong>Name:</strong> {job.details?.contact_person_name || "—"}
-                  </span>
+            {job.details && (
+              <div className="space-y-2 rounded-md border p-4 bg-muted/20">
+                <h4 className="font-semibold text-foreground">Protected Details (Staff Reveal)</h4>
+                <p className="whitespace-pre-line text-xs text-muted-foreground">
+                  {job.details.job_explanation}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-4 border-t pt-2 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <User className="size-3.5 text-muted-foreground" />
+                    <span className="font-medium">{job.details.contact_person_name}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Phone className="size-3.5 text-muted-foreground" />
+                    <a
+                      href={`tel:${job.details.contact_phone_number}`}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {job.details.contact_phone_number}
+                    </a>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Phone className="size-4 text-muted-foreground" />
-                  <span>
-                    <strong>Phone:</strong> {job.details?.contact_phone_number || "—"}
-                  </span>
-                </div>
               </div>
-            </div>
+            )}
 
             <div>
               <h4 className="mb-2 font-semibold text-foreground">
-                Assigned Staff ({job.applicants.length})
+                Claimed Staff Applicants ({job.applicants.length})
               </h4>
               {job.applicants.length === 0 ? (
-                <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-                  No staff members have claimed this job yet.
-                </p>
+                <p className="text-xs text-muted-foreground">No staff members have claimed a slot yet.</p>
               ) : (
                 <div className="divide-y rounded-md border">
-                  {job.applicants.map((staff) => (
-                    <div key={staff.staff_id} className="flex items-center justify-between p-2.5">
-                      <span className="font-medium">{staff.full_name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        Applied {new Date(staff.applied_at).toLocaleDateString()}
+                  {job.applicants.map((app) => (
+                    <div key={app.staff_id} className="flex items-center justify-between p-2.5 text-xs">
+                      <span className="font-medium">{app.full_name}</span>
+                      <span className="text-muted-foreground">
+                        {new Date(app.applied_at).toLocaleString()}
                       </span>
                     </div>
                   ))}
@@ -293,8 +291,8 @@ function JobDetailDialog({
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t pt-4">
-            <Button variant="outline" size="sm" onClick={onClose}>
+          <div className="flex justify-end gap-2 border-t pt-3">
+            <Button variant="outline" onClick={onClose}>
               Close
             </Button>
             <JobStatusAction
@@ -314,6 +312,8 @@ function JobDetailDialog({
 
 function AdminJobsPage() {
   const [selectedJob, setSelectedJob] = useState<AdminJob | null>(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+
   const { data: jobs } = useSuspenseQuery(adminJobsQueryOptions);
   const { data: categories } = useSuspenseQuery(categoriesQueryOptions);
   const { data: locations } = useSuspenseQuery(locationsQueryOptions);
@@ -324,10 +324,10 @@ function AdminJobsPage() {
   const activeCategories = categories.filter((category) => category.is_active);
   const activePanchayaths = locations.panchayaths.filter((panchayath) => panchayath.is_active);
 
-  const [selectedPanchayath, setSelectedPanchayath] = useState(
-    () => activePanchayaths[0]?.id ?? "",
-  );
-  const [selectedWard, setSelectedWard] = useState("");
+  // "all" means open to all panchayaths
+  const [selectedPanchayath, setSelectedPanchayath] = useState<string>("all");
+  // "all" means open to all wards in that panchayath
+  const [selectedWard, setSelectedWard] = useState<string>("all");
   const [panchayathWards, setPanchayathWards] = useState<Array<{ id: string; ward_number: number }>>([]);
   const [loadingWards, setLoadingWards] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
@@ -336,11 +336,11 @@ function AdminJobsPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
 
-  // Load only the chosen Panchayath's ~25 wards on demand (with automatic backfill if missing)
+  // Load only the chosen Panchayath's wards when a specific panchayath is selected
   useEffect(() => {
-    if (!selectedPanchayath) {
+    if (!selectedPanchayath || selectedPanchayath === "all") {
       setPanchayathWards([]);
-      setSelectedWard("");
+      setSelectedWard("all");
       return;
     }
 
@@ -360,7 +360,6 @@ function AdminJobsPage() {
 
       if (!isMounted) return;
 
-      // If no wards exist in database yet, auto-populate them
       if (!error && (!data || data.length === 0)) {
         const numbers = createWardNumbers(expectedCount);
         const newWards = numbers.map((num) => ({
@@ -381,7 +380,7 @@ function AdminJobsPage() {
 
         if (!insertError && insertedWards && insertedWards.length > 0) {
           setPanchayathWards(insertedWards);
-          setSelectedWard(insertedWards[0]?.id ?? "");
+          setSelectedWard("all");
           return;
         }
       }
@@ -389,10 +388,10 @@ function AdminJobsPage() {
       setLoadingWards(false);
       if (!error && data && data.length > 0) {
         setPanchayathWards(data);
-        setSelectedWard(data[0]?.id ?? "");
+        setSelectedWard("all");
       } else {
         setPanchayathWards([]);
-        setSelectedWard("");
+        setSelectedWard("all");
       }
     }
 
@@ -410,6 +409,9 @@ function AdminJobsPage() {
     const form = event.currentTarget;
     const formData = new FormData(form);
 
+    const panchayathVal = selectedPanchayath === "all" ? null : selectedPanchayath;
+    const wardVal = selectedWard === "all" || selectedPanchayath === "all" ? null : selectedWard;
+
     const result = jobCreateSchema.safeParse({
       title: String(formData.get("title") ?? ""),
       short_description: String(formData.get("short_description") ?? ""),
@@ -419,8 +421,8 @@ function AdminJobsPage() {
       category_ids: selectedCategories,
       start_date: String(formData.get("start_date") ?? ""),
       end_date: String(formData.get("end_date") ?? ""),
-      panchayath_id: selectedPanchayath,
-      ward_id: selectedWard,
+      panchayath_id: panchayathVal,
+      ward_id: wardVal,
       available_slots: String(formData.get("available_slots") ?? ""),
     });
 
@@ -432,10 +434,13 @@ function AdminJobsPage() {
     setBusy(true);
     try {
       await saveJob({ data: result.data });
-      await queryClient.invalidateQueries({ queryKey: adminJobsQueryOptions.queryKey });
       form.reset();
       setSelectedCategories([]);
+      setSelectedPanchayath("all");
+      setSelectedWard("all");
+      setIsCreateOpen(false);
       setNotice("Job created successfully.");
+      await queryClient.invalidateQueries({ queryKey: adminJobsQueryOptions.queryKey });
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not create this job.");
     } finally {
@@ -458,243 +463,277 @@ function AdminJobsPage() {
 
   return (
     <>
-      <AdminPageHeader
-        title="Jobs"
-        description="Create and schedule staff positions across panchayaths and wards."
-      />
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8">
+        <AdminPageHeader
+          title="Jobs"
+          description="Create and schedule staff positions across panchayaths and wards."
+        />
+        <Button
+          onClick={() => setIsCreateOpen((prev) => !prev)}
+          className="gap-1.5 self-start sm:self-auto"
+        >
+          {isCreateOpen ? (
+            <>
+              <X className="size-4" /> Close Form
+            </>
+          ) : (
+            <>
+              <Plus className="size-4" /> Create a staff job
+            </>
+          )}
+        </Button>
+      </div>
 
-      <section className="mb-10" aria-labelledby="create-job-heading">
-        <Card className="p-6">
-          <h2 id="create-job-heading" className="text-lg font-semibold">
-            Create a staff job
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Provide the role overview, schedule, location, and staff slots.
-          </p>
+      {notice && (
+        <div className="mb-6 rounded-md bg-primary/10 p-3 text-sm text-primary font-medium">
+          {notice}
+        </div>
+      )}
 
-          <form onSubmit={(e) => void submitJob(e)} className="mt-6 space-y-6">
-            <div className="grid gap-6 md:grid-cols-2">
-              <FormField id="job-title" label="Job title">
-                <Input
-                  id="job-title"
-                  name="title"
-                  placeholder="e.g., Community Health Survey Worker"
-                  required
-                />
-              </FormField>
+      {errorMessage && (
+        <div className="mb-6">
+          <InlineError message={errorMessage} />
+        </div>
+      )}
 
-              <FormField id="job-contact-name" label="Contact person name">
-                <Input
-                  id="job-contact-name"
-                  name="contact_person_name"
-                  placeholder="Full name of supervisor"
-                  required
-                />
-              </FormField>
-            </div>
-
-            <div className="grid gap-6 md:grid-cols-2">
-              <FormField id="job-contact-phone" label="Contact phone number (10 digits)">
-                <Input
-                  id="job-contact-phone"
-                  name="contact_phone_number"
-                  type="tel"
-                  placeholder="9876543210"
-                  pattern="\d{10}"
-                  required
-                />
-              </FormField>
-
-              <div className="grid grid-cols-2 gap-4">
-                <FormField id="job-start-date" label="Start date">
-                  <Input id="job-start-date" name="start_date" type="date" required />
-                </FormField>
-                <FormField id="job-end-date" label="End date">
-                  <Input id="job-end-date" name="end_date" type="date" required />
-                </FormField>
+      {/* Clickable Open / Close Creation Card */}
+      {isCreateOpen && (
+        <section className="mb-10 transition-all animate-in fade-in slide-in-from-top-2" aria-labelledby="create-job-heading">
+          <Card className="p-6 border-primary/30 shadow-md">
+            <div className="flex items-center justify-between border-b pb-4">
+              <div>
+                <h2 id="create-job-heading" className="text-lg font-semibold">
+                  Create a staff job
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Provide the role overview, schedule, location coverage, and staff slots.
+                </p>
               </div>
-            </div>
-
-            <FormField id="job-short-desc" label="Short description (visible in job feed)">
-              <Input
-                id="job-short-desc"
-                name="short_description"
-                placeholder="Brief summary of duties and objectives"
-                required
-              />
-            </FormField>
-
-            <FormField id="job-explanation" label="Full job explanation (revealed after staff claim)">
-              <Textarea
-                id="job-explanation"
-                name="job_explanation"
-                rows={4}
-                placeholder="Detailed instructions, reporting location, deliverables, and expectations"
-                required
-              />
-            </FormField>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Job categories</label>
-              <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
-                {activeCategories.map((category) => {
-                  const checked = selectedCategories.includes(category.id);
-                  return (
-                    <label
-                      key={category.id}
-                      className="flex cursor-pointer items-center gap-2 rounded-md border p-3 transition-colors hover:bg-muted/50"
-                    >
-                      <Checkbox
-                        checked={checked}
-                        onCheckedChange={(isSelected) => {
-                          setSelectedCategories((prev) =>
-                            isSelected ? [...prev, category.id] : prev.filter((id) => id !== category.id),
-                          );
-                        }}
-                      />
-                      <span className="text-sm font-medium">{category.name}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid gap-6 sm:grid-cols-2">
-              <FormField id="job-panchayath" label="Panchayath">
-                <Select
-                  value={selectedPanchayath}
-                  onValueChange={(value) => {
-                    setSelectedPanchayath(value);
-                  }}
-                >
-                  <SelectTrigger id="job-panchayath" aria-label="Panchayath">
-                    <SelectValue placeholder="Choose a panchayath" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {activePanchayaths.map((panchayath) => (
-                      <SelectItem key={panchayath.id} value={panchayath.id}>
-                        {panchayath.name} ({panchayath.district})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-
-              <FormField id="job-ward" label="Ward">
-                <Select
-                  value={selectedWard}
-                  onValueChange={setSelectedWard}
-                  disabled={!selectedPanchayath || loadingWards}
-                >
-                  <SelectTrigger id="job-ward" aria-label="Ward">
-                    <SelectValue
-                      placeholder={
-                        loadingWards
-                          ? "Loading wards…"
-                          : !selectedPanchayath
-                          ? "Choose a panchayath first"
-                          : panchayathWards.length === 0
-                          ? "No wards available"
-                          : "Choose a ward"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {panchayathWards.map((ward) => (
-                      <SelectItem key={ward.id} value={ward.id}>
-                        Ward {ward.ward_number}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-            </div>
-
-            <div className="max-w-xs">
-              <FormField id="job-slots" label="Available slots">
-                <Input
-                  id="job-slots"
-                  name="available_slots"
-                  type="number"
-                  min="1"
-                  step="1"
-                  defaultValue="1"
-                  required
-                />
-              </FormField>
-            </div>
-
-            {errorMessage && <InlineError message={errorMessage} />}
-            {notice && (
-              <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm text-foreground">
-                {notice}
-              </p>
-            )}
-
-            <div className="flex justify-end">
               <Button
-                type="submit"
-                disabled={busy || activeCategories.length === 0 || !selectedWard}
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsCreateOpen(false)}
+                className="size-8 p-0"
               >
-                {busy ? "Creating…" : "Create job"}
+                <X className="size-4" />
               </Button>
             </div>
-          </form>
-        </Card>
-      </section>
 
-      <section aria-labelledby="jobs-list-heading">
-        <div className="mb-4 flex flex-col gap-2 border-b pb-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 id="jobs-list-heading" className="text-lg font-semibold">
-              Manage jobs
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {jobs.length} {jobs.length === 1 ? "job" : "jobs"}
-            </p>
-          </div>
-        </div>
+            <form onSubmit={(e) => void submitJob(e)} className="mt-6 space-y-6">
+              <div className="grid gap-6 md:grid-cols-2">
+                <FormField id="job-title" label="Job title">
+                  <Input
+                    id="job-title"
+                    name="title"
+                    placeholder="e.g., Community Health Survey Worker"
+                    required
+                  />
+                </FormField>
 
-        {jobs.length === 0 ? (
-          <div className="border-y py-10 text-center">
-            <p className="font-medium">No jobs yet</p>
-            <p className="mt-1 text-sm text-muted-foreground">Jobs you create will appear here.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
+                <FormField id="job-contact-name" label="Contact person name">
+                  <Input
+                    id="job-contact-name"
+                    name="contact_person_name"
+                    placeholder="Full name of supervisor"
+                    required
+                  />
+                </FormField>
+              </div>
+
+              <div className="grid gap-6 md:grid-cols-2">
+                <FormField id="job-contact-phone" label="Contact phone number (10 digits)">
+                  <Input
+                    id="job-contact-phone"
+                    name="contact_phone_number"
+                    type="tel"
+                    placeholder="9876543210"
+                    pattern="\d{10}"
+                    required
+                  />
+                </FormField>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField id="job-start-date" label="Start date">
+                    <Input id="job-start-date" name="start_date" type="date" required />
+                  </FormField>
+                  <FormField id="job-end-date" label="End date">
+                    <Input id="job-end-date" name="end_date" type="date" required />
+                  </FormField>
+                </div>
+              </div>
+
+              <FormField id="job-short-desc" label="Short description (visible in job feed)">
+                <Input
+                  id="job-short-desc"
+                  name="short_description"
+                  placeholder="Brief summary of duties and objectives"
+                  required
+                />
+              </FormField>
+
+              <FormField id="job-explanation" label="Full job explanation (revealed after staff claim)">
+                <Textarea
+                  id="job-explanation"
+                  name="job_explanation"
+                  rows={4}
+                  placeholder="Detailed instructions, reporting location, deliverables, and expectations"
+                  required
+                />
+              </FormField>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Job categories (check all that apply)</label>
+                <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+                  {activeCategories.map((category) => {
+                    const checked = selectedCategories.includes(category.id);
+                    return (
+                      <label
+                        key={category.id}
+                        className="flex cursor-pointer items-center gap-2 rounded-md border p-3 transition-colors hover:bg-muted/50"
+                      >
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(isSelected) => {
+                            setSelectedCategories((prev) =>
+                              isSelected ? [...prev, category.id] : prev.filter((id) => id !== category.id),
+                            );
+                          }}
+                        />
+                        <span className="text-sm font-medium">{category.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Location Coverage with All Panchayaths & All Wards */}
+              <div className="grid gap-6 sm:grid-cols-2">
+                <FormField id="job-panchayath" label="Panchayath coverage">
+                  <Select
+                    value={selectedPanchayath}
+                    onValueChange={(value) => {
+                      setSelectedPanchayath(value);
+                    }}
+                  >
+                    <SelectTrigger id="job-panchayath" aria-label="Panchayath">
+                      <SelectValue placeholder="Choose coverage" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">
+                        🌐 All Panchayaths (Global / Entire Portal)
+                      </SelectItem>
+                      {activePanchayaths.map((panchayath) => (
+                        <SelectItem key={panchayath.id} value={panchayath.id}>
+                          {panchayath.name} ({panchayath.district})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+
+                <FormField id="job-ward" label="Ward coverage">
+                  <Select
+                    value={selectedWard}
+                    onValueChange={setSelectedWard}
+                    disabled={selectedPanchayath === "all" || loadingWards}
+                  >
+                    <SelectTrigger id="job-ward" aria-label="Ward">
+                      <SelectValue
+                        placeholder={
+                          selectedPanchayath === "all"
+                            ? "All Wards (Global)"
+                            : loadingWards
+                            ? "Loading wards…"
+                            : "Choose a ward"
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">
+                        📍 All Wards (Entire Selected Panchayath)
+                      </SelectItem>
+                      {panchayathWards.map((ward) => (
+                        <SelectItem key={ward.id} value={ward.id}>
+                          Ward {ward.ward_number}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              </div>
+
+              <div className="max-w-xs">
+                <FormField id="job-slots" label="Available slots count">
+                  <Input
+                    id="job-slots"
+                    name="available_slots"
+                    type="number"
+                    min="1"
+                    defaultValue="1"
+                    required
+                  />
+                </FormField>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t">
+                <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={busy || selectedCategories.length === 0}>
+                  {busy ? "Creating job…" : "Create Job"}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </section>
+      )}
+
+      {/* Jobs Listings Table */}
+      <section aria-labelledby="jobs-table-heading">
+        <h2 id="jobs-table-heading" className="sr-only">
+          Job listings
+        </h2>
+        <Card className="overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Job Title</TableHead>
+                <TableHead>Location &amp; Dates</TableHead>
+                <TableHead>Categories</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Slots</TableHead>
+                <TableHead>Applicants</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {jobs.length === 0 ? (
                 <TableRow>
-                  <TableHead>Job</TableHead>
-                  <TableHead>Location &amp; dates</TableHead>
-                  <TableHead>Categories</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Slots filled</TableHead>
-                  <TableHead>Applicants</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                    No jobs created yet. Click "+ Create a staff job" to post the first position.
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {jobs.map((job) => (
+              ) : (
+                jobs.map((job) => (
                   <JobRow
                     key={job.id}
                     job={job}
                     busy={busyJobId === job.id}
-                    onChange={(jobId, status) => void changeStatus(jobId, status)}
+                    onChange={changeStatus}
                     onSelect={setSelectedJob}
                   />
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Card>
       </section>
 
       <JobDetailDialog
         job={selectedJob}
         onClose={() => setSelectedJob(null)}
         busy={busyJobId === selectedJob?.id}
-        onStatusChange={(jobId, status) => void changeStatus(jobId, status)}
+        onStatusChange={changeStatus}
       />
     </>
   );
