@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/table";
 import { locationsQueryOptions } from "@/lib/admin-data";
 import { canAccessModule } from "@/lib/backoffice.schemas";
+import { createWardNumbers } from "@/lib/location-utils";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/admin/locations")({
@@ -174,6 +175,8 @@ function LocationsPage() {
         is_active: active,
       };
 
+      let targetPanchayathId = panchayath?.id;
+
       if (panchayath) {
         const result = await supabase.from("panchayaths").update(payload).eq("id", panchayath.id);
         if (result.error) {
@@ -185,16 +188,43 @@ function LocationsPage() {
           return;
         }
       } else {
-        const result = await supabase.from("panchayaths").insert(payload);
-        if (result.error) {
+        const result = await supabase
+          .from("panchayaths")
+          .insert(payload)
+          .select("id")
+          .single();
+
+        if (result.error || !result.data) {
           setErrorMessage(
-            result.error.code === "23505"
+            result.error?.code === "23505"
               ? "That panchayath and district already exist."
               : "Could not save this panchayath.",
           );
           return;
         }
+        targetPanchayathId = result.data.id;
       }
+
+      // Automatically generate and persist all 1 to ward_count wards
+      if (targetPanchayathId) {
+        const numbers = createWardNumbers(wardCount);
+        const wardRows = numbers.map((num) => ({
+          panchayath_id: targetPanchayathId,
+          ward_number: num,
+          ward_name: `Ward ${num}`,
+          is_active: true,
+        }));
+
+        await supabase.from("wards").upsert(wardRows, {
+          onConflict: "panchayath_id,ward_number",
+          ignoreDuplicates: true,
+        });
+
+        if (selectedPanchayathForWards === targetPanchayathId) {
+          await fetchWardsForPanchayath(targetPanchayathId);
+        }
+      }
+
       await queryClient.invalidateQueries({ queryKey: locationsQueryOptions.queryKey });
     } else {
       const number = Number(formData.get("ward_number"));
