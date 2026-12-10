@@ -88,6 +88,33 @@ function LocationsPage() {
       (wardCountByPanchayath.get(wardItem.panchayath_id) ?? 0) + 1,
     );
   }
+  // Save or update Panchayath with ward_count directly
+const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  const formData = new FormData(e.currentTarget);
+  const name = String(formData.get("name") || "").trim();
+  const district = String(formData.get("district") || "").trim();
+  const wardCount = Math.max(1, Number(formData.get("ward_count") || 1));
+
+  if (!name || !district) return;
+
+  const payload = {
+    name,
+    district,
+    ward_count: wardCount,
+    is_active: true,
+  };
+
+  if (editingPanchayath) {
+    await supabase.from("panchayaths").update(payload).eq("id", editingPanchayath.id);
+  } else {
+    await supabase.from("panchayaths").insert(payload);
+  }
+
+  await queryClient.invalidateQueries({ queryKey: locationsQueryOptions.queryKey });
+  setIsDialogOpen(false);
+};
+
   const panchayath = data.panchayaths.find((item) => item.id === editingId) ?? null;
   const ward = data.wards.find((item) => item.id === editingId) ?? null;
   const filteredPanchayaths = data.panchayaths.filter((item) =>
