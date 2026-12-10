@@ -78,6 +78,9 @@ export const listAdminJobs = createServerFn({ method: "GET" })
     if (!jobs?.length) return [];
 
     const jobIds = jobs.map((job) => job.id);
+    const wardIds = [...new Set(jobs.map((job) => job.ward_id).filter(Boolean))];
+    const panchayathIds = [...new Set(jobs.map((job) => job.panchayath_id).filter(Boolean))];
+
     const [detailsResult, assignmentsResult, applicationsResult, panchayathsResult, wardsResult] =
       await Promise.all([
         db.from("job_private_details").select("*").in("job_id", jobIds),
@@ -87,8 +90,12 @@ export const listAdminJobs = createServerFn({ method: "GET" })
           .select("job_id, staff_id, created_at")
           .in("job_id", jobIds)
           .eq("status", "applied"),
-        db.from("panchayaths").select("id, name").order("name"),
-        db.from("wards").select("id, panchayath_id, ward_number, ward_name").order("ward_number"),
+        panchayathIds.length
+          ? db.from("panchayaths").select("id, name").in("id", panchayathIds)
+          : Promise.resolve({ data: [], error: null }),
+        wardIds.length
+          ? db.from("wards").select("id, panchayath_id, ward_number, ward_name").in("id", wardIds)
+          : Promise.resolve({ data: [], error: null }),
       ]);
     if (
       detailsResult.error ||
