@@ -1,10 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Calendar,
-  ClipboardList,
   Eye,
   MapPin,
   Phone,
@@ -47,6 +46,7 @@ import { categoriesQueryOptions, locationsQueryOptions } from "@/lib/admin-data"
 import { adminJobsQueryOptions } from "@/lib/admin-queries";
 import { createJob, updateJobStatus } from "@/lib/jobs.functions";
 import { jobCreateSchema } from "@/lib/jobs.schemas";
+import { supabase } from "@/integrations/supabase/client";
 import type { AdminJob } from "@/lib/jobs.functions";
 import type { JobStatus } from "@/lib/jobs.types";
 
@@ -116,7 +116,7 @@ function JobStatusAction({
         onChange(job.id, nextStatus);
       }}
     >
-      <Icon aria-hidden="true" />
+      <Icon className="mr-1.5 size-3.5" aria-hidden="true" />
       {label}
     </Button>
   );
@@ -319,20 +319,54 @@ function AdminJobsPage() {
   const queryClient = useQueryClient();
   const saveJob = useServerFn(createJob);
   const changeJobStatus = useServerFn(updateJobStatus);
+
   const activeCategories = categories.filter((category) => category.is_active);
   const activePanchayaths = locations.panchayaths.filter((panchayath) => panchayath.is_active);
+
   const [selectedPanchayath, setSelectedPanchayath] = useState(
     () => activePanchayaths[0]?.id ?? "",
   );
   const [selectedWard, setSelectedWard] = useState("");
+  const [panchayathWards, setPanchayathWards] = useState<Array<{ id: string; ward_number: number }>>([]);
+  const [loadingWards, setLoadingWards] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [busyJobId, setBusyJobId] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
-  const activeWards = locations.wards.filter(
-    (ward) => ward.panchayath_id === selectedPanchayath && ward.is_active,
-  );
+
+  // Load only the chosen Panchayath's ~25 wards on demand
+  useEffect(() => {
+    if (!selectedPanchayath) {
+      setPanchayathWards([]);
+      setSelectedWard("");
+      return;
+    }
+
+    let isMounted = true;
+    setLoadingWards(true);
+
+    supabase
+      .from("wards")
+      .select("id, ward_number")
+      .eq("panchayath_id", selectedPanchayath)
+      .eq("is_active", true)
+      .order("ward_number")
+      .then(({ data, error }) => {
+        if (!isMounted) return;
+        setLoadingWards(false);
+        if (!error && data) {
+          setPanchayathWards(data);
+          setSelectedWard(data[0]?.id ?? "");
+        } else {
+          setPanchayathWards([]);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedPanchayath]);
 
   async function submitJob(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -340,6 +374,7 @@ function AdminJobsPage() {
     setNotice("");
     const form = event.currentTarget;
     const formData = new FormData(form);
+
     const result = jobCreateSchema.safeParse({
       title: String(formData.get("title") ?? ""),
       short_description: String(formData.get("short_description") ?? ""),
@@ -353,6 +388,7 @@ function AdminJobsPage() {
       ward_id: selectedWard,
       available_slots: String(formData.get("available_slots") ?? ""),
     });
+
     if (!result.success) {
       setErrorMessage(result.error.issues[0]?.message ?? "Check the job details and try again.");
       return;
@@ -361,13 +397,9 @@ function AdminJobsPage() {
     setBusy(true);
     try {
       await saveJob({ data: result.data });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: adminJobsQueryOptions.queryKey }),
-        queryClient.invalidateQueries({ queryKey: ["backoffice", "dashboard-metrics"] }),
-      ]);
+      await queryClient.invalidateQueries({ queryKey: adminJobsQueryOptions.queryKey });
       form.reset();
       setSelectedCategories([]);
-      setSelectedWard("");
       setNotice("Job created successfully.");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not create this job.");
@@ -377,13 +409,11 @@ function AdminJobsPage() {
   }
 
   async function changeStatus(jobId: string, status: "open" | "closed") {
-    setErrorMessage("");
-    setNotice("");
     setBusyJobId(jobId);
+    setErrorMessage("");
     try {
       await changeJobStatus({ data: { job_id: jobId, status } });
       await queryClient.invalidateQueries({ queryKey: adminJobsQueryOptions.queryKey });
-      setNotice(status === "closed" ? "Job closed." : "Job reopened.");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not update the job status.");
     } finally {
@@ -395,98 +425,111 @@ function AdminJobsPage() {
     <>
       <AdminPageHeader
         title="Jobs"
-        description="Create local assignments and track staffing progress."
+        description="Create and schedule staff positions across panchayaths and wards."
       />
 
-      <section aria-labelledby="create-job-heading" className="mb-10">
-        <Card className="rounded-md p-5 shadow-none sm:p-6">
-          <div className="mb-5 flex items-start gap-3 border-b pb-4">
-            <div className="grid size-10 shrink-0 place-items-center rounded-md bg-muted text-foreground">
-              <ClipboardList aria-hidden="true" className="size-5" />
-            </div>
-            <div>
-              <h2 id="create-job-heading" className="text-lg font-semibold">
-                Create a job
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Set the assignment, schedule, location, and staffing details.
-              </p>
-            </div>
-          </div>
+      <section className="mb-10" aria-labelledby="create-job-heading">
+        <Card className="p-6">
+          <h2 id="create-job-heading" className="text-lg font-semibold">
+            Create a staff job
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Provide the role overview, schedule, location, and staff slots.
+          </p>
 
-          <form className="space-y-5" onSubmit={(event) => void submitJob(event)}>
-            <div className="grid gap-5 md:grid-cols-2">
+          <form onSubmit={(e) => void submitJob(e)} className="mt-6 space-y-6">
+            <div className="grid gap-6 md:grid-cols-2">
               <FormField id="job-title" label="Job title">
-                <Input id="job-title" name="title" maxLength={150} required />
-              </FormField>
-              <FormField id="job-summary" label="Short description">
-                <Input id="job-summary" name="short_description" maxLength={500} required />
-              </FormField>
-            </div>
-            <FormField id="job-explanation" label="Detailed explanation">
-              <Textarea id="job-explanation" name="job_explanation" maxLength={5000} required />
-            </FormField>
-
-            <div className="grid gap-5 md:grid-cols-2">
-              <FormField id="contact-name" label="Contact person">
-                <Input id="contact-name" name="contact_person_name" maxLength={120} required />
-              </FormField>
-              <FormField id="contact-phone" label="Contact mobile number">
                 <Input
-                  id="contact-phone"
-                  name="contact_phone_number"
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
-                  pattern="[0-9]{10}"
+                  id="job-title"
+                  name="title"
+                  placeholder="e.g., Community Health Survey Worker"
+                  required
+                />
+              </FormField>
+
+              <FormField id="job-contact-name" label="Contact person name">
+                <Input
+                  id="job-contact-name"
+                  name="contact_person_name"
+                  placeholder="Full name of supervisor"
                   required
                 />
               </FormField>
             </div>
 
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">Job categories</legend>
-              {activeCategories.length ? (
-                <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {activeCategories.map((category) => (
+            <div className="grid gap-6 md:grid-cols-2">
+              <FormField id="job-contact-phone" label="Contact phone number (10 digits)">
+                <Input
+                  id="job-contact-phone"
+                  name="contact_phone_number"
+                  type="tel"
+                  placeholder="9876543210"
+                  pattern="\d{10}"
+                  required
+                />
+              </FormField>
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField id="job-start-date" label="Start date">
+                  <Input id="job-start-date" name="start_date" type="date" required />
+                </FormField>
+                <FormField id="job-end-date" label="End date">
+                  <Input id="job-end-date" name="end_date" type="date" required />
+                </FormField>
+              </div>
+            </div>
+
+            <FormField id="job-short-desc" label="Short description (visible in job feed)">
+              <Input
+                id="job-short-desc"
+                name="short_description"
+                placeholder="Brief summary of duties and objectives"
+                required
+              />
+            </FormField>
+
+            <FormField id="job-explanation" label="Full job explanation (revealed after staff claim)">
+              <Textarea
+                id="job-explanation"
+                name="job_explanation"
+                rows={4}
+                placeholder="Detailed instructions, reporting location, deliverables, and expectations"
+                required
+              />
+            </FormField>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Job categories</label>
+              <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+                {activeCategories.map((category) => {
+                  const checked = selectedCategories.includes(category.id);
+                  return (
                     <label
                       key={category.id}
-                      className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"
+                      className="flex cursor-pointer items-center gap-2 rounded-md border p-3 transition-colors hover:bg-muted/50"
                     >
                       <Checkbox
-                        checked={selectedCategories.includes(category.id)}
-                        onCheckedChange={(checked) =>
-                          setSelectedCategories((current) =>
-                            checked === true
-                              ? [...current, category.id]
-                              : current.filter((id) => id !== category.id),
-                          )
-                        }
+                        checked={checked}
+                        onCheckedChange={(isSelected) => {
+                          setSelectedCategories((prev) =>
+                            isSelected ? [...prev, category.id] : prev.filter((id) => id !== category.id),
+                          );
+                        }}
                       />
-                      <span>{category.name}</span>
+                      <span className="text-sm font-medium">{category.name}</span>
                     </label>
-                  ))}
-                </div>
-              ) : (
-                <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-                  Add an active job category before creating a job.
-                </p>
-              )}
-            </fieldset>
+                  );
+                })}
+              </div>
+            </div>
 
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              <FormField id="job-start-date" label="Start date">
-                <Input id="job-start-date" name="start_date" type="date" required />
-              </FormField>
-              <FormField id="job-end-date" label="End date">
-                <Input id="job-end-date" name="end_date" type="date" required />
-              </FormField>
+            <div className="grid gap-6 sm:grid-cols-2">
               <FormField id="job-panchayath" label="Panchayath">
                 <Select
                   value={selectedPanchayath}
                   onValueChange={(value) => {
                     setSelectedPanchayath(value);
-                    setSelectedWard("");
                   }}
                 >
                   <SelectTrigger id="job-panchayath" aria-label="Panchayath">
@@ -495,26 +538,36 @@ function AdminJobsPage() {
                   <SelectContent>
                     {activePanchayaths.map((panchayath) => (
                       <SelectItem key={panchayath.id} value={panchayath.id}>
-                        {panchayath.name}
+                        {panchayath.name} ({panchayath.district})
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </FormField>
+
               <FormField id="job-ward" label="Ward">
                 <Select
                   value={selectedWard}
                   onValueChange={setSelectedWard}
-                  disabled={!selectedPanchayath}
+                  disabled={!selectedPanchayath || loadingWards}
                 >
                   <SelectTrigger id="job-ward" aria-label="Ward">
-                    <SelectValue placeholder="Choose a ward" />
+                    <SelectValue
+                      placeholder={
+                        loadingWards
+                          ? "Loading wards…"
+                          : !selectedPanchayath
+                          ? "Choose a panchayath first"
+                          : panchayathWards.length === 0
+                          ? "No wards available"
+                          : "Choose a ward"
+                      }
+                    />
                   </SelectTrigger>
                   <SelectContent>
-                    {activeWards.map((ward) => (
+                    {panchayathWards.map((ward) => (
                       <SelectItem key={ward.id} value={ward.id}>
                         Ward {ward.ward_number}
-                        {ward.ward_name ? ` · ${ward.ward_name}` : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -530,6 +583,7 @@ function AdminJobsPage() {
                   type="number"
                   min="1"
                   step="1"
+                  defaultValue="1"
                   required
                 />
               </FormField>
@@ -537,14 +591,15 @@ function AdminJobsPage() {
 
             {errorMessage && <InlineError message={errorMessage} />}
             {notice && (
-              <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
+              <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm text-foreground">
                 {notice}
               </p>
             )}
+
             <div className="flex justify-end">
               <Button
                 type="submit"
-                disabled={busy || activeCategories.length === 0 || activeWards.length === 0}
+                disabled={busy || activeCategories.length === 0 || !selectedWard}
               >
                 {busy ? "Creating…" : "Create job"}
               </Button>
@@ -564,16 +619,7 @@ function AdminJobsPage() {
             </p>
           </div>
         </div>
-        {errorMessage && (
-          <div className="mb-4">
-            <InlineError message={errorMessage} />
-          </div>
-        )}
-        {notice && (
-          <p role="status" className="mb-4 rounded-md bg-muted px-3 py-2 text-sm">
-            {notice}
-          </p>
-        )}
+
         {jobs.length === 0 ? (
           <div className="border-y py-10 text-center">
             <p className="font-medium">No jobs yet</p>
