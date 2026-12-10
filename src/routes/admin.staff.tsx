@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -17,7 +17,6 @@ import { Calendar } from "@/components/ui/calendar";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
@@ -26,7 +25,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -39,14 +37,14 @@ import { categoriesQueryOptions, locationsQueryOptions } from "@/lib/admin-data"
 import { dashboardMetricsQueryOptions, staffDirectoryQueryOptions } from "@/lib/admin-queries";
 import {
   createStaffAccount,
-  getCurrentUserAccess,
   updateStaffStatus,
 } from "@/lib/backoffice.functions";
 import { canAccessModule, staffCreateSchema } from "@/lib/backoffice.schemas";
+import { supabase } from "@/integrations/supabase/client";
 import { Route as AdminRoute } from "./admin";
 
 export const Route = createFileRoute("/admin/staff")({
-    beforeLoad: ({ context }) => {
+  beforeLoad: ({ context }) => {
     const access = (context as any).access;
     if (!access || !canAccessModule(access.role, access.permissions, "staff:view")) {
       throw redirect({ to: "/admin" });
@@ -85,6 +83,7 @@ function StaffPage() {
   const queryClient = useQueryClient();
   const createStaff = useServerFn(createStaffAccount);
   const changeStaffStatus = useServerFn(updateStaffStatus);
+
   const [search, setSearch] = useState("");
   const [panchayathFilter, setPanchayathFilter] = useState("all");
   const [wardFilter, setWardFilter] = useState("all");
@@ -94,18 +93,87 @@ function StaffPage() {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
+
+  // Dialog form state
   const [selectedPanchayath, setSelectedPanchayath] = useState("");
   const [selectedWard, setSelectedWard] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
-  const activeWards = locations.wards.filter(
-    (ward) => ward.panchayath_id === selectedPanchayath && ward.is_active,
-  );
-  const selectedPanchayath = locations.panchayaths.find(
-  (p) => p.id === formPanchayathId
-);
-const staffWardOptions = selectedPanchayath
-  ? createWardNumbers(selectedPanchayath.ward_count)
-  : [];
+  const [formWards, setFormWards] = useState<Array<{ id: string; ward_number: number }>>([]);
+  const [loadingFormWards, setLoadingFormWards] = useState(false);
+
+  // Wards lookup for the staff table display
+  const [staffWardsMap, setStaffWardsMap] = useState<Map<string, number>>(new Map());
+
+  // Filter bar wards (when filtering by a specific Panchayath)
+  const [filterWards, setFilterWards] = useState<Array<{ id: string; ward_number: number }>>([]);
+
+  // Fetch only the relevant ward numbers for staff displayed in table
+  useEffect(() => {
+    const wardIds = Array.from(new Set(staff.map((s) => s.ward_id).filter(Boolean)));
+    if (wardIds.length === 0) return;
+
+    supabase
+      .from("wards")
+      .select("id, ward_number")
+      .in("id", wardIds)
+      .then(({ data }) => {
+        if (data) {
+          setStaffWardsMap(new Map(data.map((w) => [w.id, w.ward_number])));
+        }
+      });
+  }, [staff]);
+
+  // Load wards for filter bar when panchayathFilter changes
+  useEffect(() => {
+    if (panchayathFilter === "all") {
+      setFilterWards([]);
+      setWardFilter("all");
+      return;
+    }
+
+    supabase
+      .from("wards")
+      .select("id, ward_number")
+      .eq("panchayath_id", panchayathFilter)
+      .eq("is_active", true)
+      .order("ward_number")
+      .then(({ data }) => {
+        if (data) setFilterWards(data);
+      });
+  }, [panchayathFilter]);
+
+  // Load wards for the creation dialog on demand
+  useEffect(() => {
+    if (!selectedPanchayath) {
+      setFormWards([]);
+      setSelectedWard("");
+      return;
+    }
+
+    let isMounted = true;
+    setLoadingFormWards(true);
+
+    supabase
+      .from("wards")
+      .select("id, ward_number")
+      .eq("panchayath_id", selectedPanchayath)
+      .eq("is_active", true)
+      .order("ward_number")
+      .then(({ data, error }) => {
+        if (!isMounted) return;
+        setLoadingFormWards(false);
+        if (!error && data) {
+          setFormWards(data);
+          setSelectedWard(data[0]?.id ?? "");
+        } else {
+          setFormWards([]);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedPanchayath]);
 
   const filteredStaff = staff.filter((member) => {
     const textMatch = `${member.full_name} ${member.mobile_number}`
@@ -124,10 +192,12 @@ const staffWardOptions = selectedPanchayath
 
   const panchayathName = (id: string) =>
     locations.panchayaths.find((item) => item.id === id)?.name ?? "—";
+
   const wardName = (id: string) => {
-    const item = locations.wards.find((ward) => ward.id === id);
-    return item ? `${item.ward_number}${item.ward_name ? ` · ${item.ward_name}` : ""}` : "—";
+    const num = staffWardsMap.get(id);
+    return num !== undefined ? `${num}` : "—";
   };
+
   const categoryName = (id: string) => categories.find((item) => item.id === id)?.name ?? "—";
 
   function startCreate() {
@@ -238,21 +308,25 @@ const staffWardOptions = selectedPanchayath
             ))}
           </SelectContent>
         </Select>
-        <Select value={wardFilter} onValueChange={setWardFilter}>
+        <Select
+          value={wardFilter}
+          onValueChange={setWardFilter}
+          disabled={panchayathFilter === "all"}
+        >
           <SelectTrigger aria-label="Filter by ward">
-            <SelectValue placeholder="All wards" />
+            <SelectValue
+              placeholder={
+                panchayathFilter === "all" ? "Panchayath first" : "All wards"
+              }
+            />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All wards</SelectItem>
-            {locations.wards
-              .filter(
-                (item) => panchayathFilter === "all" || item.panchayath_id === panchayathFilter,
-              )
-              .map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  Ward {item.ward_number}
-                </SelectItem>
-              ))}
+            {filterWards.map((item) => (
+              <SelectItem key={item.id} value={item.id}>
+                Ward {item.ward_number}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
         <Select value={categoryFilter} onValueChange={setCategoryFilter}>
@@ -444,7 +518,6 @@ const staffWardOptions = selectedPanchayath
                   value={selectedPanchayath}
                   onValueChange={(value) => {
                     setSelectedPanchayath(value);
-                    setSelectedWard("");
                   }}
                 >
                   <SelectTrigger id="panchayath_id">
@@ -465,20 +538,25 @@ const staffWardOptions = selectedPanchayath
                 <Select
                   value={selectedWard}
                   onValueChange={setSelectedWard}
-                  disabled={!selectedPanchayath}
+                  disabled={!selectedPanchayath || loadingFormWards}
                 >
                   <SelectTrigger id="ward_id">
                     <SelectValue
                       placeholder={
-                        selectedPanchayath ? "Choose a ward" : "Choose a panchayath first"
+                        loadingFormWards
+                          ? "Loading wards…"
+                          : !selectedPanchayath
+                          ? "Choose a panchayath first"
+                          : formWards.length === 0
+                          ? "No wards available"
+                          : "Choose a ward"
                       }
                     />
                   </SelectTrigger>
                   <SelectContent>
-                    {activeWards.map((item) => (
+                    {formWards.map((item) => (
                       <SelectItem key={item.id} value={item.id}>
                         Ward {item.ward_number}
-                        {item.ward_name ? ` · ${item.ward_name}` : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -526,7 +604,7 @@ const staffWardOptions = selectedPanchayath
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || !selectedWard}>
                 {busy ? "Creating…" : "Create staff account"}
               </Button>
             </div>
