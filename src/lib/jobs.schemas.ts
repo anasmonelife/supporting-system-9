@@ -1,5 +1,4 @@
 import { z } from "zod";
-
 import type { JobStatus } from "./jobs.types";
 
 function isCalendarDate(value: string) {
@@ -19,8 +18,8 @@ export const jobCreateSchema = z
     category_ids: z.array(z.string().uuid()).min(1, "Choose at least one job category."),
     start_date: calendarDateSchema,
     end_date: calendarDateSchema,
-    panchayath_id: z.string().uuid(),
-    ward_id: z.string().uuid(),
+    panchayath_id: z.string().uuid().nullable().optional(),
+    ward_id: z.string().uuid().nullable().optional(),
     available_slots: z.coerce.number().int().min(1, "Provide at least one staff slot."),
   })
   .refine((value) => new Set(value.category_ids).size === value.category_ids.length, {
