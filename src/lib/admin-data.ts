@@ -35,3 +35,24 @@ export const locationsQueryOptions = queryOptions({
     };
   },
 });
+export const locationsQueryOptions = queryOptions({
+  queryKey: ["backoffice", "locations"],
+  staleTime: 300_000, // 5 minutes cache
+  queryFn: async () => {
+    const [panchayathsResult, wardsResult] = await Promise.all([
+      supabase.from("panchayaths").select("id, name, district, is_active, is_demo").order("name"),
+      supabase
+        .from("wards")
+        .select("id, panchayath_id, ward_number, ward_name, is_active, is_demo")
+        .order("ward_number"),
+    ]);
+    if (panchayathsResult.error || wardsResult.error) {
+      throw new Error("Could not load panchayaths and wards.");
+    }
+    return {
+      panchayaths: panchayathsResult.data,
+      wards: wardsResult.data,
+    };
+  },
+});
+
