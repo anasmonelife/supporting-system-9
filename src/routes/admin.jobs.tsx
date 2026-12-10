@@ -52,12 +52,13 @@ import type { AdminJob } from "@/lib/jobs.functions";
 import type { JobStatus } from "@/lib/jobs.types";
 
 export const Route = createFileRoute("/admin/jobs")({
-  beforeLoad: async () => {
-    const access = await getCurrentUserAccess();
-    if (!access || (access.role !== "admin" && access.role !== "super_admin")) {
+   beforeLoad: ({ context }) => {
+    const access = (context as any).access;
+    if (!access || !canAccessModule(access.role, access.permissions, "jobs:manage")) {
       throw redirect({ to: "/admin" });
     }
   },
+
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(adminJobsQueryOptions),
