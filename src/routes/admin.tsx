@@ -2,23 +2,30 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { supabase } from "@/integrations/supabase/client";
-import { getCurrentUserAccess } from "@/lib/backoffice.functions";
+import { currentUserAccessQueryOptions } from "@/lib/admin-queries";
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
-  beforeLoad: async () => {
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) throw redirect({ to: "/login" });
+  beforeLoad: async ({ context }) => {
+    // 1. Verify session locally first to avoid unnecessary remote auth calls
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session?.user) {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData.user) throw redirect({ to: "/login" });
+    }
 
+    // 2. Resolve access through QueryClient cache (cached for 5 min)
     let access;
     try {
-      access = await getCurrentUserAccess();
+      access = await context.queryClient.ensureQueryData(currentUserAccessQueryOptions);
     } catch {
       throw redirect({ to: "/login" });
     }
+
     if (!access || (access.role !== "admin" && access.role !== "super_admin")) {
       throw redirect({ to: "/login" });
     }
+
     return { access };
   },
   head: () => ({
