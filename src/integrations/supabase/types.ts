@@ -246,7 +246,7 @@ export type Database = {
           },
         ]
       }
-      panchayaths: {
+           panchayaths: {
         Row: {
           created_at: string
           district: string
@@ -255,6 +255,7 @@ export type Database = {
           is_demo: boolean
           name: string
           updated_at: string
+          ward_count: number | null     // <-- Add this
         }
         ComputedFields: never
         Insert: {
@@ -265,6 +266,7 @@ export type Database = {
           is_demo?: boolean
           name: string
           updated_at?: string
+          ward_count?: number | null    // <-- Add this
         }
         Update: {
           created_at?: string
@@ -274,9 +276,11 @@ export type Database = {
           is_demo?: boolean
           name?: string
           updated_at?: string
+          ward_count?: number | null    // <-- Add this
         }
         Relationships: []
       }
+
       profiles: {
         Row: {
           created_at: string
