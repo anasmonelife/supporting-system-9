@@ -1,11 +1,18 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import {
+  getCurrentUserAccess,
   getDashboardMetrics,
   listAdminAccounts,
   listStaffDirectory,
 } from "@/lib/backoffice.functions";
 import { listAdminJobs } from "@/lib/jobs.functions";
+
+export const currentUserAccessQueryOptions = queryOptions({
+  queryKey: ["backoffice", "access"],
+  staleTime: 5 * 60 * 1000,
+  queryFn: () => getCurrentUserAccess(),
+});
 
 export const dashboardMetricsQueryOptions = queryOptions({
   queryKey: ["backoffice", "dashboard-metrics"],
