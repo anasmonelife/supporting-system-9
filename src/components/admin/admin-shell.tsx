@@ -80,6 +80,7 @@ export function AdminShell({ access }: { access: BackOfficeAccess }) {
             <Link
               key={item.to}
               to={item.to}
+              preload="intent"
               onClick={onNavigate}
               className={`group flex min-h-10 items-center gap-3 rounded-md px-3 text-sm transition-colors ${
                 isActive
