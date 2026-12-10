@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, MapPin, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import {
   AdminPageHeader,
@@ -32,19 +32,16 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { locationsQueryOptions } from "@/lib/admin-data";
-import { getCurrentUserAccess } from "@/lib/backoffice.functions";
 import { canAccessModule } from "@/lib/backoffice.schemas";
-import { createWardNumbers } from "@/lib/location-utils";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/admin/locations")({
-    beforeLoad: ({ context }) => {
+  beforeLoad: ({ context }) => {
     const access = (context as any).access;
     if (!access || !canAccessModule(access.role, access.permissions, "locations:manage")) {
       throw redirect({ to: "/admin" });
     }
   },
-
   loader: ({ context }) => context.queryClient.ensureQueryData(locationsQueryOptions),
   head: () => ({
     meta: [
@@ -66,86 +63,79 @@ export const Route = createFileRoute("/admin/locations")({
 });
 
 type LocationKind = "panchayath" | "ward";
-const WARD_PAGE_SIZE = 50;
+
+interface WardItem {
+  id: string;
+  panchayath_id: string;
+  ward_number: number;
+  ward_name: string | null;
+  is_active: boolean;
+}
 
 function LocationsPage() {
   const { data } = useSuspenseQuery(locationsQueryOptions);
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<LocationKind>("panchayath");
   const [search, setSearch] = useState("");
-  const [wardPage, setWardPage] = useState(1);
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [active, setActive] = useState(true);
-  const [selectedPanchayath, setSelectedPanchayath] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
-  const panchayathNameById = new Map(data.panchayaths.map((item) => [item.id, item.name]));
-  const wardCountByPanchayath = new Map<string, number>();
-  for (const wardItem of data.wards) {
-    wardCountByPanchayath.set(
-      wardItem.panchayath_id,
-      (wardCountByPanchayath.get(wardItem.panchayath_id) ?? 0) + 1,
-    );
-  }
-  // Save or update Panchayath with ward_count directly
-const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
-  e.preventDefault();
-  const formData = new FormData(e.currentTarget);
-  const name = String(formData.get("name") || "").trim();
-  const district = String(formData.get("district") || "").trim();
-  const wardCount = Math.max(1, Number(formData.get("ward_count") || 1));
+  // Wards tab state: load wards on demand for the chosen Panchayath
+  const [selectedPanchayathForWards, setSelectedPanchayathForWards] = useState(
+    () => data.panchayaths[0]?.id ?? "",
+  );
+  const [panchayathWards, setPanchayathWards] = useState<WardItem[]>([]);
+  const [loadingWards, setLoadingWards] = useState(false);
 
-  if (!name || !district) return;
-
-  const payload = {
-    name,
-    district,
-    ward_count: wardCount,
-    is_active: true,
+  // Load wards only for the chosen Panchayath
+  const fetchWardsForPanchayath = async (panchayathId: string) => {
+    if (!panchayathId) {
+      setPanchayathWards([]);
+      return;
+    }
+    setLoadingWards(true);
+    const { data: wards, error } = await supabase
+      .from("wards")
+      .select("id, panchayath_id, ward_number, ward_name, is_active")
+      .eq("panchayath_id", panchayathId)
+      .order("ward_number");
+    setLoadingWards(false);
+    if (!error && wards) {
+      setPanchayathWards(wards);
+    } else {
+      setPanchayathWards([]);
+    }
   };
 
-  if (editingPanchayath) {
-    await supabase.from("panchayaths").update(payload).eq("id", editingPanchayath.id);
-  } else {
-    await supabase.from("panchayaths").insert(payload);
-  }
-
-  await queryClient.invalidateQueries({ queryKey: locationsQueryOptions.queryKey });
-  setIsDialogOpen(false);
-};
+  useEffect(() => {
+    if (tab === "ward" && selectedPanchayathForWards) {
+      void fetchWardsForPanchayath(selectedPanchayathForWards);
+    }
+  }, [tab, selectedPanchayathForWards]);
 
   const panchayath = data.panchayaths.find((item) => item.id === editingId) ?? null;
-  const ward = data.wards.find((item) => item.id === editingId) ?? null;
+  const ward = panchayathWards.find((item) => item.id === editingId) ?? null;
+
   const filteredPanchayaths = data.panchayaths.filter((item) =>
     `${item.name} ${item.district}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const filteredWards = data.wards.filter((item) => {
-    const locationName = panchayathNameById.get(item.panchayath_id) ?? "";
-    return `${item.ward_number} ${item.ward_name} ${locationName}`
-      .toLowerCase()
-      .includes(search.trim().toLowerCase());
-  });
-  const wardPageCount = Math.max(1, Math.ceil(filteredWards.length / WARD_PAGE_SIZE));
-  const currentWardPage = Math.min(wardPage, wardPageCount);
-  const visibleWards = filteredWards.slice(
-    (currentWardPage - 1) * WARD_PAGE_SIZE,
-    currentWardPage * WARD_PAGE_SIZE,
+
+  const filteredWards = panchayathWards.filter((item) =>
+    `${item.ward_number} ${item.ward_name ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
   function startCreate(kind: LocationKind) {
     setTab(kind);
     setEditingId(null);
     setActive(true);
-    setSelectedPanchayath(
-      data.panchayaths.find((item) => item.is_active)?.id ?? data.panchayaths[0]?.id ?? "",
-    );
     setErrorMessage("");
     setOpen(true);
   }
 
   function startEditPanchayath(id: string) {
-    const item = data.panchayaths.find((location) => location.id === id);
+    const item = data.panchayaths.find((p) => p.id === id);
     if (!item) return;
     setTab("panchayath");
     setEditingId(id);
@@ -154,12 +144,9 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
     setOpen(true);
   }
 
-  function startEditWard(id: string) {
-    const item = data.wards.find((location) => location.id === id);
-    if (!item) return;
+  function startEditWard(item: WardItem) {
     setTab("ward");
-    setEditingId(id);
-    setSelectedPanchayath(item.panchayath_id);
+    setEditingId(item.id);
     setActive(item.is_active);
     setErrorMessage("");
     setOpen(true);
@@ -169,24 +156,26 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage("");
     const formData = new FormData(event.currentTarget);
+
     if (tab === "panchayath") {
       const name = String(formData.get("name") ?? "").trim();
       const district = String(formData.get("district") ?? "").trim();
-      const wardCount = Number(formData.get("ward_count"));
+      const wardCount = Math.max(1, Number(formData.get("ward_count") ?? 1));
+
       if (name.length < 2) {
         setErrorMessage("Enter a panchayath name with at least 2 characters.");
         return;
       }
-      if (!panchayath && (!Number.isSafeInteger(wardCount) || wardCount < 1)) {
-        setErrorMessage("Enter a whole number of wards greater than zero.");
-        return;
-      }
-      const payload = { name, district, is_active: active };
+
+      const payload = {
+        name,
+        district,
+        ward_count: wardCount,
+        is_active: active,
+      };
+
       if (panchayath) {
-        const result = await supabase
-          .from("panchayaths")
-          .update(payload)
-          .eq("id", panchayath.id);
+        const result = await supabase.from("panchayaths").update(payload).eq("id", panchayath.id);
         if (result.error) {
           setErrorMessage(
             result.error.code === "23505"
@@ -196,61 +185,37 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
           return;
         }
       } else {
-        const { data: createdPanchayath, error: createError } = await supabase
-          .from("panchayaths")
-          .insert(payload)
-          .select("id")
-          .single();
-        if (createError) {
+        const result = await supabase.from("panchayaths").insert(payload);
+        if (result.error) {
           setErrorMessage(
-            createError.code === "23505"
+            result.error.code === "23505"
               ? "That panchayath and district already exist."
               : "Could not save this panchayath.",
           );
           return;
         }
-
-        const { error: wardsError } = await supabase.from("wards").insert(
-          createWardNumbers(wardCount).map((wardNumber) => ({
-            panchayath_id: createdPanchayath.id,
-            ward_number: wardNumber,
-            ward_name: "",
-            is_active: active,
-          })),
-        );
-        if (wardsError) {
-          const { error: cleanupError } = await supabase
-            .from("panchayaths")
-            .delete()
-            .eq("id", createdPanchayath.id);
-          if (cleanupError) {
-            await queryClient.invalidateQueries({ queryKey: locationsQueryOptions.queryKey });
-            setOpen(false);
-            setErrorMessage(
-              "Panchayath created, but wards could not be added. Add its wards from the Wards tab.",
-            );
-          } else {
-            setErrorMessage("Could not create wards. The panchayath was not saved; please try again.");
-          }
-          return;
-        }
       }
+      await queryClient.invalidateQueries({ queryKey: locationsQueryOptions.queryKey });
     } else {
       const number = Number(formData.get("ward_number"));
       const wardName = String(formData.get("ward_name") ?? "").trim();
-      if (!Number.isInteger(number) || number < 1 || !selectedPanchayath) {
+
+      if (!Number.isInteger(number) || number < 1 || !selectedPanchayathForWards) {
         setErrorMessage("Choose a panchayath and enter a valid ward number.");
         return;
       }
+
       const payload = {
-        panchayath_id: selectedPanchayath,
+        panchayath_id: selectedPanchayathForWards,
         ward_number: number,
         ward_name: wardName,
         is_active: active,
       };
+
       const result = ward
         ? await supabase.from("wards").update(payload).eq("id", ward.id)
         : await supabase.from("wards").insert(payload);
+
       if (result.error) {
         setErrorMessage(
           result.error.code === "23505"
@@ -259,8 +224,9 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
         );
         return;
       }
+      await fetchWardsForPanchayath(selectedPanchayathForWards);
     }
-    await queryClient.invalidateQueries({ queryKey: locationsQueryOptions.queryKey });
+
     setOpen(false);
     setEditingId(null);
   }
@@ -271,13 +237,17 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
       kind === "panchayath"
         ? await supabase.from("panchayaths").delete().eq("id", id)
         : await supabase.from("wards").delete().eq("id", id);
+
     if (result.error) {
-      setErrorMessage(
-        "Could not remove this location. Wards or staff may still be assigned to it.",
-      );
+      setErrorMessage("Could not remove this location. Records may still depend on it.");
       return;
     }
-    await queryClient.invalidateQueries({ queryKey: locationsQueryOptions.queryKey });
+
+    if (kind === "panchayath") {
+      await queryClient.invalidateQueries({ queryKey: locationsQueryOptions.queryKey });
+    } else {
+      await fetchWardsForPanchayath(selectedPanchayathForWards);
+    }
   }
 
   async function toggleActive(kind: LocationKind, id: string, value: boolean) {
@@ -285,8 +255,14 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
       kind === "panchayath"
         ? await supabase.from("panchayaths").update({ is_active: !value }).eq("id", id)
         : await supabase.from("wards").update({ is_active: !value }).eq("id", id);
-    if (result.error) setErrorMessage("Could not change this location's status.");
-    else await queryClient.invalidateQueries({ queryKey: locationsQueryOptions.queryKey });
+
+    if (result.error) {
+      setErrorMessage("Could not change this location's status.");
+    } else if (kind === "panchayath") {
+      await queryClient.invalidateQueries({ queryKey: locationsQueryOptions.queryKey });
+    } else {
+      await fetchWardsForPanchayath(selectedPanchayathForWards);
+    }
   }
 
   const editorTitle =
@@ -295,8 +271,8 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
         ? "Edit panchayath"
         : "Add panchayath"
       : ward
-        ? "Edit ward"
-        : "Add ward";
+      ? "Edit ward"
+      : "Add ward";
 
   return (
     <>
@@ -310,11 +286,11 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
           </Button>
         }
       />
+
       <Tabs
         value={tab}
         onValueChange={(value) => {
           setTab(value === "ward" ? "ward" : "panchayath");
-          setWardPage(1);
         }}
       >
         <TabsList className="mb-4 grid h-10 w-full max-w-sm grid-cols-2 rounded-md">
@@ -322,10 +298,9 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
             Panchayaths{" "}
             <span className="ml-1 text-xs text-muted-foreground">{data.panchayaths.length}</span>
           </TabsTrigger>
-          <TabsTrigger value="ward">
-            Wards <span className="ml-1 text-xs text-muted-foreground">{data.wards.length}</span>
-          </TabsTrigger>
+          <TabsTrigger value="ward">Wards</TabsTrigger>
         </TabsList>
+
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:max-w-sm">
             <Search
@@ -337,18 +312,37 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
               aria-label="Search locations"
               placeholder="Search locations"
               value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setWardPage(1);
-              }}
+              onChange={(event) => setSearch(event.target.value)}
             />
           </div>
+
+          {tab === "ward" && (
+            <div className="w-full sm:w-64">
+              <Select
+                value={selectedPanchayathForWards}
+                onValueChange={setSelectedPanchayathForWards}
+              >
+                <SelectTrigger aria-label="Select Panchayath for wards">
+                  <SelectValue placeholder="Select Panchayath" />
+                </SelectTrigger>
+                <SelectContent>
+                  {data.panchayaths.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name} ({p.district})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </div>
+
         {errorMessage && (
           <div className="mb-4">
             <InlineError message={errorMessage} />
           </div>
         )}
+
         <TabsContent value="panchayath" className="mt-0">
           {filteredPanchayaths.length === 0 ? (
             <EmptyState
@@ -375,9 +369,7 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
                       <TableRow key={item.id}>
                         <TableCell className="font-medium">{item.name}</TableCell>
                         <TableCell>{item.district || "—"}</TableCell>
-                        <TableCell>
-                          {wardCountByPanchayath.get(item.id) ?? 0}
-                        </TableCell>
+                        <TableCell>{item.ward_count ?? 1}</TableCell>
                         <TableCell>
                           <Switch
                             checked={item.is_active}
@@ -419,9 +411,7 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
                       <div>
                         <h2 className="font-medium">{item.name}</h2>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {item.district || "No district"} ·{" "}
-                          {wardCountByPanchayath.get(item.id) ?? 0}{" "}
-                          wards
+                          {item.district || "No district"} · {item.ward_count ?? 1} wards
                         </p>
                       </div>
                       <span className="rounded-md border px-2 py-1 text-xs">
@@ -452,147 +442,73 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
             </>
           )}
         </TabsContent>
+
         <TabsContent value="ward" className="mt-0">
-          {filteredWards.length === 0 ? (
+          {loadingWards ? (
+            <div className="py-12 text-center text-sm text-muted-foreground">
+              Loading wards…
+            </div>
+          ) : filteredWards.length === 0 ? (
             <EmptyState
               title="No wards found"
               description={
-                search ? "Try another search." : "Add a ward and link it to a panchayath."
+                search
+                  ? "Try another search."
+                  : "Add a ward to this panchayath using the button above."
               }
             />
           ) : (
-            <>
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Ward</TableHead>
-                      <TableHead>Panchayath</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="w-24 text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {visibleWards.map((item) => (
-                      <TableRow key={item.id}>
-                        <TableCell className="font-medium">
-                          {item.ward_number}
-                          {item.ward_name ? ` · ${item.ward_name}` : ""}
-                        </TableCell>
-                        <TableCell>
-                          {panchayathNameById.get(item.panchayath_id) ?? "Unknown panchayath"}
-                        </TableCell>
-                        <TableCell>
-                          <Switch
-                            checked={item.is_active}
-                            onCheckedChange={() =>
-                              void toggleActive("ward", item.id, item.is_active)
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Ward Number</TableHead>
+                    <TableHead>Ward Name</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="w-24 text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredWards.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="font-medium">Ward {item.ward_number}</TableCell>
+                      <TableCell>{item.ward_name || "—"}</TableCell>
+                      <TableCell>
+                        <Switch
+                          checked={item.is_active}
+                          onCheckedChange={() =>
+                            void toggleActive("ward", item.id, item.is_active)
+                          }
+                          aria-label={`${item.is_active ? "Deactivate" : "Activate"} Ward ${item.ward_number}`}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Edit Ward ${item.ward_number}`}
+                            onClick={() => startEditWard(item)}
+                          >
+                            <Pencil aria-hidden="true" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Remove Ward ${item.ward_number}`}
+                            onClick={() =>
+                              void removeLocation("ward", item.id, `Ward ${item.ward_number}`)
                             }
-                            aria-label={`${item.is_active ? "Deactivate" : "Activate"} Ward ${item.ward_number}`}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Edit Ward ${item.ward_number}`}
-                              onClick={() => startEditWard(item.id)}
-                            >
-                              <Pencil aria-hidden="true" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Remove Ward ${item.ward_number}`}
-                              onClick={() =>
-                                void removeLocation("ward", item.id, `Ward ${item.ward_number}`)
-                              }
-                            >
-                              <Trash2 aria-hidden="true" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              <div className="space-y-3 md:hidden">
-                {visibleWards.map((item) => (
-                  <Card key={item.id} className="rounded-md p-4 shadow-none">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h2 className="font-medium">
-                          Ward {item.ward_number}
-                          {item.ward_name ? ` · ${item.ward_name}` : ""}
-                        </h2>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {panchayathNameById.get(item.panchayath_id) ?? "Unknown panchayath"}
-                        </p>
-                      </div>
-                      <span className="rounded-md border px-2 py-1 text-xs">
-                        {item.is_active ? "Active" : "Inactive"}
-                      </span>
-                    </div>
-                    <div className="mt-3 flex justify-end gap-1 border-t pt-2">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Edit Ward ${item.ward_number}`}
-                        onClick={() => startEditWard(item.id)}
-                      >
-                        <Pencil aria-hidden="true" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Remove Ward ${item.ward_number}`}
-                        onClick={() =>
-                          void removeLocation("ward", item.id, `Ward ${item.ward_number}`)
-                        }
-                      >
-                        <Trash2 aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </Card>
-                ))}
-              </div>
-              {wardPageCount > 1 && (
-                <div className="flex items-center justify-between gap-3 border-t pt-4">
-                  <p className="text-sm text-muted-foreground" aria-live="polite">
-                    Showing {((currentWardPage - 1) * WARD_PAGE_SIZE + 1).toLocaleString()}–
-                    {Math.min(currentWardPage * WARD_PAGE_SIZE, filteredWards.length).toLocaleString()} of{" "}
-                    {filteredWards.length.toLocaleString()} wards
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      aria-label="Previous ward page"
-                      disabled={currentWardPage === 1}
-                      onClick={() => setWardPage((page) => Math.max(1, page - 1))}
-                    >
-                      <ChevronLeft aria-hidden="true" />
-                    </Button>
-                    <span className="min-w-16 text-center text-sm tabular-nums">
-                      {currentWardPage} / {wardPageCount}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      aria-label="Next ward page"
-                      disabled={currentWardPage === wardPageCount}
-                      onClick={() => setWardPage((page) => Math.min(wardPageCount, page + 1))}
-                    >
-                      <ChevronRight aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </>
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </TabsContent>
       </Tabs>
@@ -632,31 +548,32 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
                     maxLength={120}
                   />
                 </FormField>
-                {!panchayath && (
-                  <FormField id="ward_count" label="Ward count">
-                    <Input
-                      id="ward_count"
-                      name="ward_count"
-                      type="number"
-                      min="1"
-                      step="1"
-                      required
-                    />
-                  </FormField>
-                )}
+                <FormField id="ward_count" label="Ward count">
+                  <Input
+                    id="ward_count"
+                    name="ward_count"
+                    type="number"
+                    min="1"
+                    step="1"
+                    defaultValue={panchayath?.ward_count ?? 25}
+                    required
+                  />
+                </FormField>
               </>
             ) : (
               <>
                 <FormField id="panchayath_id" label="Panchayath">
-                  <Select value={selectedPanchayath} onValueChange={setSelectedPanchayath}>
+                  <Select
+                    value={selectedPanchayathForWards}
+                    onValueChange={setSelectedPanchayathForWards}
+                  >
                     <SelectTrigger id="panchayath_id">
                       <SelectValue placeholder="Choose a panchayath" />
                     </SelectTrigger>
                     <SelectContent>
                       {data.panchayaths.map((item) => (
                         <SelectItem key={item.id} value={item.id}>
-                          {item.name}
-                          {item.is_active ? "" : " (inactive)"}
+                          {item.name} ({item.district})
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -683,11 +600,14 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
                 </FormField>
               </>
             )}
+
             <div className="flex items-center justify-between border-y py-3">
               <Label htmlFor="location-active">Active</Label>
               <Switch id="location-active" checked={active} onCheckedChange={setActive} />
             </div>
+
             {errorMessage && <InlineError message={errorMessage} />}
+
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 Cancel
@@ -697,11 +617,6 @@ const handleSavePanchayath = async (e: FormEvent<HTMLFormElement>) => {
           </form>
         </DialogContent>
       </Dialog>
-      {data.panchayaths.length === 0 && tab === "ward" && (
-        <p className="sr-only">
-          <MapPin aria-hidden="true" /> Add a panchayath first.
-        </p>
-      )}
     </>
   );
 }
