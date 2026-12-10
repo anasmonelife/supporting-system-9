@@ -38,12 +38,13 @@ import { createWardNumbers } from "@/lib/location-utils";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/admin/locations")({
-  beforeLoad: async () => {
-    const access = await getCurrentUserAccess();
+    beforeLoad: ({ context }) => {
+    const access = (context as any).access;
     if (!access || !canAccessModule(access.role, access.permissions, "locations:manage")) {
       throw redirect({ to: "/admin" });
     }
   },
+
   loader: ({ context }) => context.queryClient.ensureQueryData(locationsQueryOptions),
   head: () => ({
     meta: [
