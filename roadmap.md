@@ -13,3 +13,4 @@
 - [ ] Reconcile job mapping names and restore the authenticated, atomic job-claim RPC.
 - [x] Confirm a separate staff mobile sign-in while keeping Admin sign-in restricted to administrators.
 - [ ] Build `/staff/login` with mobile sign-in and role-checked access to `/staff`.
+- [ ] Diagnose and reduce reported site-wide and Admin performance issues.

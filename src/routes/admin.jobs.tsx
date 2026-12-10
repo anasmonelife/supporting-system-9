@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -45,20 +45,12 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { categoriesQueryOptions, locationsQueryOptions } from "@/lib/admin-data";
 import { adminJobsQueryOptions } from "@/lib/admin-queries";
-import { getCurrentUserAccess } from "@/lib/backoffice.functions";
 import { createJob, updateJobStatus } from "@/lib/jobs.functions";
 import { jobCreateSchema } from "@/lib/jobs.schemas";
 import type { AdminJob } from "@/lib/jobs.functions";
 import type { JobStatus } from "@/lib/jobs.types";
 
 export const Route = createFileRoute("/admin/jobs")({
-   beforeLoad: ({ context }) => {
-    const access = (context as any).access;
-    if (!access || !canAccessModule(access.role, access.permissions, "jobs:manage")) {
-      throw redirect({ to: "/admin" });
-    }
-  },
-
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(adminJobsQueryOptions),
