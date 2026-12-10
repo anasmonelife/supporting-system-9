@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const categoriesQueryOptions = queryOptions({
   queryKey: ["backoffice", "categories"],
+  staleTime: 60_000,
   queryFn: async () => {
     const { data, error } = await supabase
       .from("job_categories")
@@ -16,6 +17,7 @@ export const categoriesQueryOptions = queryOptions({
 
 export const locationsQueryOptions = queryOptions({
   queryKey: ["backoffice", "locations"],
+  staleTime: 60_000,
   queryFn: async () => {
     const [panchayathsResult, wardsResult] = await Promise.all([
       supabase.from("panchayaths").select("id, name, district, is_active, is_demo").order("name"),

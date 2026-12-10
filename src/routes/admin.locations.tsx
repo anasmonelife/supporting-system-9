@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { MapPin, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapPin, Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import {
   AdminPageHeader,
@@ -65,29 +65,45 @@ export const Route = createFileRoute("/admin/locations")({
 });
 
 type LocationKind = "panchayath" | "ward";
+const WARD_PAGE_SIZE = 50;
 
 function LocationsPage() {
   const { data } = useSuspenseQuery(locationsQueryOptions);
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<LocationKind>("panchayath");
   const [search, setSearch] = useState("");
+  const [wardPage, setWardPage] = useState(1);
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [active, setActive] = useState(true);
   const [selectedPanchayath, setSelectedPanchayath] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
+  const panchayathNameById = new Map(data.panchayaths.map((item) => [item.id, item.name]));
+  const wardCountByPanchayath = new Map<string, number>();
+  for (const wardItem of data.wards) {
+    wardCountByPanchayath.set(
+      wardItem.panchayath_id,
+      (wardCountByPanchayath.get(wardItem.panchayath_id) ?? 0) + 1,
+    );
+  }
   const panchayath = data.panchayaths.find((item) => item.id === editingId) ?? null;
   const ward = data.wards.find((item) => item.id === editingId) ?? null;
   const filteredPanchayaths = data.panchayaths.filter((item) =>
     `${item.name} ${item.district}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
   const filteredWards = data.wards.filter((item) => {
-    const locationName = data.panchayaths.find((loc) => loc.id === item.panchayath_id)?.name ?? "";
+    const locationName = panchayathNameById.get(item.panchayath_id) ?? "";
     return `${item.ward_number} ${item.ward_name} ${locationName}`
       .toLowerCase()
       .includes(search.trim().toLowerCase());
   });
+  const wardPageCount = Math.max(1, Math.ceil(filteredWards.length / WARD_PAGE_SIZE));
+  const currentWardPage = Math.min(wardPage, wardPageCount);
+  const visibleWards = filteredWards.slice(
+    (currentWardPage - 1) * WARD_PAGE_SIZE,
+    currentWardPage * WARD_PAGE_SIZE,
+  );
 
   function startCreate(kind: LocationKind) {
     setTab(kind);
@@ -266,7 +282,13 @@ function LocationsPage() {
           </Button>
         }
       />
-      <Tabs value={tab} onValueChange={(value) => setTab(value === "ward" ? "ward" : "panchayath")}>
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          setTab(value === "ward" ? "ward" : "panchayath");
+          setWardPage(1);
+        }}
+      >
         <TabsList className="mb-4 grid h-10 w-full max-w-sm grid-cols-2 rounded-md">
           <TabsTrigger value="panchayath">
             Panchayaths{" "}
@@ -287,7 +309,10 @@ function LocationsPage() {
               aria-label="Search locations"
               placeholder="Search locations"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setWardPage(1);
+              }}
             />
           </div>
         </div>
@@ -323,10 +348,7 @@ function LocationsPage() {
                         <TableCell className="font-medium">{item.name}</TableCell>
                         <TableCell>{item.district || "—"}</TableCell>
                         <TableCell>
-                          {
-                            data.wards.filter((wardItem) => wardItem.panchayath_id === item.id)
-                              .length
-                          }
+                          {wardCountByPanchayath.get(item.id) ?? 0}
                         </TableCell>
                         <TableCell>
                           <Switch
@@ -370,10 +392,7 @@ function LocationsPage() {
                         <h2 className="font-medium">{item.name}</h2>
                         <p className="mt-1 text-sm text-muted-foreground">
                           {item.district || "No district"} ·{" "}
-                          {
-                            data.wards.filter((wardItem) => wardItem.panchayath_id === item.id)
-                              .length
-                          }{" "}
+                          {wardCountByPanchayath.get(item.id) ?? 0}{" "}
                           wards
                         </p>
                       </div>
@@ -426,15 +445,14 @@ function LocationsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredWards.map((item) => (
+                    {visibleWards.map((item) => (
                       <TableRow key={item.id}>
                         <TableCell className="font-medium">
                           {item.ward_number}
                           {item.ward_name ? ` · ${item.ward_name}` : ""}
                         </TableCell>
                         <TableCell>
-                          {data.panchayaths.find((loc) => loc.id === item.panchayath_id)?.name ??
-                            "Unknown panchayath"}
+                          {panchayathNameById.get(item.panchayath_id) ?? "Unknown panchayath"}
                         </TableCell>
                         <TableCell>
                           <Switch
@@ -473,7 +491,7 @@ function LocationsPage() {
                 </Table>
               </div>
               <div className="space-y-3 md:hidden">
-                {filteredWards.map((item) => (
+                {visibleWards.map((item) => (
                   <Card key={item.id} className="rounded-md p-4 shadow-none">
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -482,8 +500,7 @@ function LocationsPage() {
                           {item.ward_name ? ` · ${item.ward_name}` : ""}
                         </h2>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {data.panchayaths.find((loc) => loc.id === item.panchayath_id)?.name ??
-                            "Unknown panchayath"}
+                          {panchayathNameById.get(item.panchayath_id) ?? "Unknown panchayath"}
                         </p>
                       </div>
                       <span className="rounded-md border px-2 py-1 text-xs">
@@ -513,6 +530,40 @@ function LocationsPage() {
                   </Card>
                 ))}
               </div>
+              {wardPageCount > 1 && (
+                <div className="flex items-center justify-between gap-3 border-t pt-4">
+                  <p className="text-sm text-muted-foreground" aria-live="polite">
+                    Showing {((currentWardPage - 1) * WARD_PAGE_SIZE + 1).toLocaleString()}–
+                    {Math.min(currentWardPage * WARD_PAGE_SIZE, filteredWards.length).toLocaleString()} of{" "}
+                    {filteredWards.length.toLocaleString()} wards
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Previous ward page"
+                      disabled={currentWardPage === 1}
+                      onClick={() => setWardPage((page) => Math.max(1, page - 1))}
+                    >
+                      <ChevronLeft aria-hidden="true" />
+                    </Button>
+                    <span className="min-w-16 text-center text-sm tabular-nums">
+                      {currentWardPage} / {wardPageCount}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Next ward page"
+                      disabled={currentWardPage === wardPageCount}
+                      onClick={() => setWardPage((page) => Math.min(wardPageCount, page + 1))}
+                    >
+                      <ChevronRight aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </TabsContent>
