@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, MapPin, Phone, User, CheckCircle2, LogOut, Loader2 } from "lucide-react";
+import { Calendar, MapPin, Phone, User, CheckCircle2, LogOut, Loader2, RotateCw } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/staff/")({
@@ -15,7 +15,11 @@ export const Route = createFileRoute("/staff/")({
   head: () => ({
     meta: [
       { title: "Staff Dashboard | Employment Portal" },
-      { name: "description", content: "View and claim targeted job opportunities." },
+      { name: "description", content: "View and claim targeted staff job opportunities." },
+      { property: "og:title", content: "Staff Dashboard | Employment Portal" },
+      { property: "og:description", content: "View and claim targeted staff job opportunities." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
 });
@@ -29,7 +33,9 @@ function StaffDashboardPage() {
   // Authenticate staff session
   useEffect(() => {
     async function checkAuth() {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!session) {
         navigate({ to: "/staff/login" });
         return;
@@ -53,10 +59,16 @@ function StaffDashboardPage() {
     checkAuth();
   }, [navigate]);
 
-  const { data: jobs = [], isLoading } = useQuery({
+  const {
+    data: jobs = [],
+    isLoading,
+    isRefetching,
+    refetch,
+  } = useQuery({
     queryKey: ["staff-jobs"],
     queryFn: () => listStaffJobs(),
     enabled: !checkingAuth,
+    staleTime: 10_000,
   });
 
   const claimMutation = useMutation({
@@ -65,10 +77,16 @@ function StaffDashboardPage() {
       if (res.status === "claimed") {
         toast.success("Job slot claimed successfully! Check 'My Claimed Jobs' for contact details.");
         queryClient.invalidateQueries({ queryKey: ["staff-jobs"] });
+      } else if (res.status === "already_claimed") {
+        toast.info("You have already claimed a slot for this job.");
       } else if (res.status === "full") {
-        toast.error("Sorry, this job's slots have just been filled.");
+        toast.error("Sorry, all slots for this job have just been filled.");
+        queryClient.invalidateQueries({ queryKey: ["staff-jobs"] });
+      } else if (res.status === "closed") {
+        toast.error("This job is closed and no longer accepting claims.");
+        queryClient.invalidateQueries({ queryKey: ["staff-jobs"] });
       } else {
-        toast.error(`Unable to claim: ${res.status}`);
+        toast.error(`Unable to claim job: ${res.status}`);
       }
     },
     onError: (err: any) => {
@@ -84,8 +102,8 @@ function StaffDashboardPage() {
   if (checkingAuth) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground mr-2" />
-        <span className="text-muted-foreground">Verifying session...</span>
+        <Loader2 className="mr-2 h-6 w-6 animate-spin text-muted-foreground" />
+        <span className="text-muted-foreground">Verifying staff session...</span>
       </div>
     );
   }
@@ -96,20 +114,38 @@ function StaffDashboardPage() {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b bg-card">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
           <div>
-            <h1 className="text-lg font-bold">Staff Portal</h1>
-            <p className="text-xs text-muted-foreground">Assigned Location & Category Opportunities</p>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold">Staff Portal</h1>
+              <Badge variant="secondary" className="text-xs">
+                Staff
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">Local Opportunities &amp; Assigned Roles</p>
           </div>
-          <Button variant="ghost" size="sm" onClick={handleSignOut} className="gap-2">
-            <LogOut className="h-4 w-4" /> Sign Out
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch()}
+              disabled={isRefetching}
+              className="gap-1.5"
+            >
+              <RotateCw className={`h-3.5 w-3.5 ${isRefetching ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </Button>
+            <Button variant="ghost" size="sm" onClick={handleSignOut} className="gap-1.5">
+              <LogOut className="h-4 w-4" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </Button>
+          </div>
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto p-4 md:p-6 space-y-6">
+      <main className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)}>
-          <TabsList className="grid grid-cols-2 w-full max-w-md mx-auto">
+          <TabsList className="mx-auto grid w-full max-w-md grid-cols-2">
             <TabsTrigger value="available">
               Available Jobs ({availableJobs.length})
             </TabsTrigger>
@@ -120,28 +156,34 @@ function StaffDashboardPage() {
 
           <TabsContent value="available" className="space-y-4 pt-4">
             {isLoading ? (
-              <div className="py-12 flex justify-center text-muted-foreground">
-                <Loader2 className="h-6 w-6 animate-spin mr-2" /> Loading matched jobs...
+              <div className="flex justify-center py-12 text-muted-foreground">
+                <Loader2 className="mr-2 h-6 w-6 animate-spin" /> Loading matched jobs...
               </div>
             ) : availableJobs.length === 0 ? (
-              <div className="text-center py-12 border rounded-lg bg-card text-muted-foreground">
-                <p className="font-medium">No open jobs available for your category and ward right now.</p>
-                <p className="text-xs mt-1">Check back later when new positions are posted.</p>
+              <div className="rounded-lg border bg-card py-12 text-center text-muted-foreground">
+                <p className="font-medium">No open jobs available right now.</p>
+                <p className="mt-1 text-xs">New jobs will appear here as soon as they are posted.</p>
               </div>
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {availableJobs.map((job) => {
-                  const remaining = job.available_slots - job.current_applied_count;
+                  const remaining = Math.max(0, job.available_slots - job.current_applied_count);
+                  const isPending = claimMutation.isPending && claimMutation.variables === job.id;
+
                   return (
-                    <Card key={job.id} className="flex flex-col justify-between">
+                    <Card key={job.id} className="flex flex-col justify-between shadow-sm">
                       <CardHeader>
-                        <div className="flex justify-between items-start gap-2">
+                        <div className="flex items-start justify-between gap-2">
                           <CardTitle className="text-base">{job.title}</CardTitle>
-                          <Badge variant="outline">{remaining} slot{remaining > 1 ? "s" : ""} left</Badge>
+                          <Badge variant={remaining > 0 ? "outline" : "secondary"}>
+                            {remaining} slot{remaining === 1 ? "" : "s"} left
+                          </Badge>
                         </div>
                         <div className="flex flex-wrap gap-1 pt-1">
                           {job.category_names.map((cat) => (
-                            <Badge key={cat} variant="secondary" className="text-xs">{cat}</Badge>
+                            <Badge key={cat} variant="secondary" className="text-xs">
+                              {cat}
+                            </Badge>
                           ))}
                         </div>
                         <CardDescription className="pt-2">{job.short_description}</CardDescription>
@@ -153,17 +195,19 @@ function StaffDashboardPage() {
                         </div>
                         <div className="flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5 shrink-0" />
-                          <span>{job.start_date} to {job.end_date}</span>
+                          <span>
+                            {job.start_date} to {job.end_date}
+                          </span>
                         </div>
                       </CardContent>
                       <CardFooter className="pt-0">
                         <Button
                           className="w-full"
-                          disabled={claimMutation.isPending}
+                          disabled={isPending || remaining === 0}
                           onClick={() => claimMutation.mutate(job.id)}
                         >
-                          {claimMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                          Interested (Claim Slot)
+                          {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                          {remaining === 0 ? "All Slots Filled" : "Claim Job Slot"}
                         </Button>
                       </CardFooter>
                     </Card>
@@ -175,22 +219,29 @@ function StaffDashboardPage() {
 
           <TabsContent value="claimed" className="space-y-4 pt-4">
             {claimedJobs.length === 0 ? (
-              <div className="text-center py-12 border rounded-lg bg-card text-muted-foreground">
-                <p className="font-medium">You haven't claimed any jobs yet.</p>
-                <p className="text-xs mt-1">Browse the "Available Jobs" tab to express interest.</p>
+              <div className="rounded-lg border bg-card py-12 text-center text-muted-foreground">
+                <p className="font-medium">You have not claimed any jobs yet.</p>
+                <p className="mt-1 text-xs">Switch to the "Available Jobs" tab to claim a position.</p>
               </div>
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {claimedJobs.map((job) => (
-                  <Card key={job.id} className="border-primary/40 bg-card">
+                  <Card key={job.id} className="border-primary/40 bg-card shadow-sm">
                     <CardHeader>
-                      <div className="flex justify-between items-start gap-2">
+                      <div className="flex items-start justify-between gap-2">
                         <CardTitle className="text-base">{job.title}</CardTitle>
-                        <Badge className="bg-emerald-600 gap-1 text-white">
+                        <Badge className="gap-1 bg-emerald-600 text-white hover:bg-emerald-600">
                           <CheckCircle2 className="h-3 w-3" /> Claimed
                         </Badge>
                       </div>
-                      <CardDescription>{job.short_description}</CardDescription>
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {job.category_names.map((cat) => (
+                          <Badge key={cat} variant="secondary" className="text-xs">
+                            {cat}
+                          </Badge>
+                        ))}
+                      </div>
+                      <CardDescription className="pt-2">{job.short_description}</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-3 text-xs">
                       <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -199,23 +250,28 @@ function StaffDashboardPage() {
                       </div>
                       <div className="flex items-center gap-1.5 text-muted-foreground">
                         <Calendar className="h-3.5 w-3.5 shrink-0" />
-                        <span>{job.start_date} to {job.end_date}</span>
+                        <span>
+                          {job.start_date} to {job.end_date}
+                        </span>
                       </div>
 
                       {job.details && (
-                        <div className="p-3 bg-muted/60 rounded-md space-y-2 border">
-                          <p className="font-medium text-foreground">Job Details & Contact</p>
-                          <p className="text-muted-foreground text-xs whitespace-pre-line">
+                        <div className="space-y-2.5 rounded-md border bg-muted/50 p-3">
+                          <p className="font-semibold text-foreground">Detailed Instructions &amp; Contact</p>
+                          <p className="whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
                             {job.details.job_explanation}
                           </p>
-                          <div className="pt-1 border-t space-y-1">
+                          <div className="space-y-1.5 border-t pt-2">
                             <div className="flex items-center gap-2">
                               <User className="h-3.5 w-3.5 text-muted-foreground" />
-                              <span>{job.details.contact_person_name}</span>
+                              <span className="font-medium">{job.details.contact_person_name}</span>
                             </div>
                             <div className="flex items-center gap-2">
                               <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-                              <a href={`tel:${job.details.contact_phone_number}`} className="underline font-medium">
+                              <a
+                                href={`tel:${job.details.contact_phone_number}`}
+                                className="font-medium text-primary hover:underline"
+                              >
                                 {job.details.contact_phone_number}
                               </a>
                             </div>
