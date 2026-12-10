@@ -29,12 +29,13 @@ import { canAccessModule } from "@/lib/backoffice.schemas";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/admin/categories")({
-  beforeLoad: async () => {
-    const access = await getCurrentUserAccess();
+   beforeLoad: ({ context }) => {
+    const access = (context as any).access;
     if (!access || !canAccessModule(access.role, access.permissions, "categories:manage")) {
       throw redirect({ to: "/admin" });
     }
   },
+
   loader: ({ context }) => context.queryClient.ensureQueryData(categoriesQueryOptions),
   head: () => ({
     meta: [
