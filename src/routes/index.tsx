@@ -8,10 +8,10 @@ import { getCurrentUserAccess } from "@/lib/backoffice.functions";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Elife Operations | Back-office access" },
-      { name: "description", content: "Secure sign-in for the Elife administration team." },
-      { property: "og:title", content: "Elife Operations | Back-office access" },
-      { property: "og:description", content: "Secure sign-in for the Elife administration team." },
+      { title: "Employment Portal" },
+      { name: "description", content: "Access the employment portal." },
+      { property: "og:title", content: "Employment Portal" },
+      { property: "og:description", content: "Access the employment portal." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -24,23 +24,34 @@ function IndexPage() {
 
   useEffect(() => {
     let active = true;
+
     const redirectToWorkspace = async () => {
       try {
         const { data } = await supabase.auth.getUser();
         if (!active) return;
+
         if (data.user) {
           const access = await getCurrentUserAccess();
           if (!active) return;
+
           if (access?.role === "admin" || access?.role === "super_admin") {
-            await navigate({ to: "/admin" });
+            await navigate({ to: "/admin", replace: true });
+            return;
+          }
+          if (access?.role === "staff") {
+            await navigate({ to: "/staff", replace: true });
             return;
           }
         }
       } catch {
-        // A missing or expired session always returns to the sign-in screen.
+        // Fallback to staff login if session retrieval fails
       }
-      if (active) await navigate({ to: "/login", replace: true });
+
+      if (active) {
+        await navigate({ to: "/staff/login", replace: true });
+      }
     };
+
     void redirectToWorkspace();
     return () => {
       active = false;
@@ -51,7 +62,7 @@ function IndexPage() {
     <main className="grid min-h-screen place-items-center bg-background px-5">
       <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status">
         <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-        Opening the Elife back office
+        Opening the Employment Portal...
       </div>
     </main>
   );
