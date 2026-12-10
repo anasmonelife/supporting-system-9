@@ -1,6 +1,14 @@
 import { queryOptions } from "@tanstack/react-query";
-
 import { supabase } from "@/integrations/supabase/client";
+
+export interface PanchayathRecord {
+  id: string;
+  name: string;
+  district: string;
+  ward_count: number;
+  is_active: boolean;
+  is_demo: boolean;
+}
 
 export const categoriesQueryOptions = queryOptions({
   queryKey: ["backoffice", "categories"],
@@ -19,20 +27,20 @@ export const locationsQueryOptions = queryOptions({
   queryKey: ["backoffice", "locations"],
   staleTime: 300_000, // 5 minutes cache
   queryFn: async () => {
-    const [panchayathsResult, wardsResult] = await Promise.all([
-      supabase.from("panchayaths").select("id, name, district, is_active, is_demo").order("name"),
-      supabase
-        .from("wards")
-        .select("id, panchayath_id, ward_number, ward_name, is_active, is_demo")
-        .order("ward_number"),
-    ]);
-    if (panchayathsResult.error || wardsResult.error) {
-      throw new Error("Could not load panchayaths and wards.");
+    const { data, error } = await supabase
+      .from("panchayaths")
+      .select("id, name, district, ward_count, is_active, is_demo")
+      .order("name");
+
+    if (error) {
+      throw new Error("Could not load panchayaths.");
     }
+
     return {
-      panchayaths: panchayathsResult.data,
-      wards: wardsResult.data,
+      panchayaths: (data ?? []).map((p) => ({
+        ...p,
+        ward_count: p.ward_count ?? 1,
+      })) as PanchayathRecord[],
     };
   },
 });
-
