@@ -46,6 +46,7 @@ import { categoriesQueryOptions, locationsQueryOptions } from "@/lib/admin-data"
 import { adminJobsQueryOptions } from "@/lib/admin-queries";
 import { createJob, updateJobStatus } from "@/lib/jobs.functions";
 import { jobCreateSchema } from "@/lib/jobs.schemas";
+import { createWardNumbers } from "@/lib/location-utils";
 import { supabase } from "@/integrations/supabase/client";
 import type { AdminJob } from "@/lib/jobs.functions";
 import type { JobStatus } from "@/lib/jobs.types";
@@ -335,7 +336,7 @@ function AdminJobsPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
 
-  // Load only the chosen Panchayath's ~25 wards on demand
+  // Load only the chosen Panchayath's ~25 wards on demand (with automatic backfill if missing)
   useEffect(() => {
     if (!selectedPanchayath) {
       setPanchayathWards([]);
@@ -346,27 +347,61 @@ function AdminJobsPage() {
     let isMounted = true;
     setLoadingWards(true);
 
-    supabase
-      .from("wards")
-      .select("id, ward_number")
-      .eq("panchayath_id", selectedPanchayath)
-      .eq("is_active", true)
-      .order("ward_number")
-      .then(({ data, error }) => {
+    async function loadOrGenerateWards() {
+      const pRecord = locations.panchayaths.find((p) => p.id === selectedPanchayath);
+      const expectedCount = Math.max(1, pRecord?.ward_count ?? 25);
+
+      const { data, error } = await supabase
+        .from("wards")
+        .select("id, ward_number")
+        .eq("panchayath_id", selectedPanchayath)
+        .eq("is_active", true)
+        .order("ward_number");
+
+      if (!isMounted) return;
+
+      // If no wards exist in database yet, auto-populate them
+      if (!error && (!data || data.length === 0)) {
+        const numbers = createWardNumbers(expectedCount);
+        const newWards = numbers.map((num) => ({
+          panchayath_id: selectedPanchayath,
+          ward_number: num,
+          ward_name: `Ward ${num}`,
+          is_active: true,
+        }));
+
+        const { data: insertedWards, error: insertError } = await supabase
+          .from("wards")
+          .insert(newWards)
+          .select("id, ward_number")
+          .order("ward_number");
+
         if (!isMounted) return;
         setLoadingWards(false);
-        if (!error && data) {
-          setPanchayathWards(data);
-          setSelectedWard(data[0]?.id ?? "");
-        } else {
-          setPanchayathWards([]);
+
+        if (!insertError && insertedWards && insertedWards.length > 0) {
+          setPanchayathWards(insertedWards);
+          setSelectedWard(insertedWards[0]?.id ?? "");
+          return;
         }
-      });
+      }
+
+      setLoadingWards(false);
+      if (!error && data && data.length > 0) {
+        setPanchayathWards(data);
+        setSelectedWard(data[0]?.id ?? "");
+      } else {
+        setPanchayathWards([]);
+        setSelectedWard("");
+      }
+    }
+
+    void loadOrGenerateWards();
 
     return () => {
       isMounted = false;
     };
-  }, [selectedPanchayath]);
+  }, [selectedPanchayath, locations.panchayaths]);
 
   async function submitJob(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
