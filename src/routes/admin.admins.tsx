@@ -48,10 +48,13 @@ const permissionLabels: Record<AdminPermission, string> = {
 };
 
 export const Route = createFileRoute("/admin/admins")({
-  beforeLoad: async () => {
-    const access = await getCurrentUserAccess();
-    if (!canManageAdminAccounts(access?.role)) throw redirect({ to: "/admin" });
+   beforeLoad: ({ context }) => {
+    const access = (context as any).access;
+    if (!access || !canManageAdminAccounts(access.role)) {
+      throw redirect({ to: "/admin" });
+    }
   },
+
   loader: ({ context }) => context.queryClient.ensureQueryData(adminAccountsQueryOptions),
   head: () => ({
     meta: [
