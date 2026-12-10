@@ -46,12 +46,13 @@ import { canAccessModule, staffCreateSchema } from "@/lib/backoffice.schemas";
 import { Route as AdminRoute } from "./admin";
 
 export const Route = createFileRoute("/admin/staff")({
-  beforeLoad: async () => {
-    const access = await getCurrentUserAccess();
+    beforeLoad: ({ context }) => {
+    const access = (context as any).access;
     if (!access || !canAccessModule(access.role, access.permissions, "staff:view")) {
       throw redirect({ to: "/admin" });
     }
   },
+
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(staffDirectoryQueryOptions),
