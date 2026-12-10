@@ -75,10 +75,13 @@ function StaffDashboardPage() {
     mutationFn: (jobId: string) => claimJob({ data: { job_id: jobId } }),
     onSuccess: (res) => {
       if (res.status === "claimed") {
-        toast.success("Job slot claimed successfully! Check 'My Claimed Jobs' for contact details.");
+        toast.success("Job slot claimed successfully! Revealed contact details in 'My Claimed Jobs'.");
         queryClient.invalidateQueries({ queryKey: ["staff-jobs"] });
+        // Automatically switch tab to reveal the claimed job
+        setActiveTab("claimed");
       } else if (res.status === "already_claimed") {
         toast.info("You have already claimed a slot for this job.");
+        setActiveTab("claimed");
       } else if (res.status === "full") {
         toast.error("Sorry, all slots for this job have just been filled.");
         queryClient.invalidateQueries({ queryKey: ["staff-jobs"] });
@@ -144,7 +147,7 @@ function StaffDashboardPage() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)}>
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "available" | "claimed")}>
           <TabsList className="mx-auto grid w-full max-w-md grid-cols-2">
             <TabsTrigger value="available">
               Available Jobs ({availableJobs.length})
@@ -162,7 +165,7 @@ function StaffDashboardPage() {
             ) : availableJobs.length === 0 ? (
               <div className="rounded-lg border bg-card py-12 text-center text-muted-foreground">
                 <p className="font-medium">No open jobs available right now.</p>
-                <p className="mt-1 text-xs">New jobs will appear here as soon as they are posted.</p>
+                <p className="mt-1 text-xs">New jobs matching your location and role will appear here automatically.</p>
               </div>
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
