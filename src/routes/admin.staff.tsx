@@ -40,6 +40,7 @@ import {
   updateStaffStatus,
 } from "@/lib/backoffice.functions";
 import { canAccessModule, staffCreateSchema } from "@/lib/backoffice.schemas";
+import { createWardNumbers } from "@/lib/location-utils";
 import { supabase } from "@/integrations/supabase/client";
 import { Route as AdminRoute } from "./admin";
 
@@ -142,7 +143,7 @@ function StaffPage() {
       });
   }, [panchayathFilter]);
 
-  // Load wards for the creation dialog on demand
+  // Load wards for the creation dialog on demand (with automatic backfill if missing)
   useEffect(() => {
     if (!selectedPanchayath) {
       setFormWards([]);
@@ -153,27 +154,61 @@ function StaffPage() {
     let isMounted = true;
     setLoadingFormWards(true);
 
-    supabase
-      .from("wards")
-      .select("id, ward_number")
-      .eq("panchayath_id", selectedPanchayath)
-      .eq("is_active", true)
-      .order("ward_number")
-      .then(({ data, error }) => {
+    async function loadOrGenerateWards() {
+      const pRecord = locations.panchayaths.find((p) => p.id === selectedPanchayath);
+      const expectedCount = Math.max(1, pRecord?.ward_count ?? 25);
+
+      const { data, error } = await supabase
+        .from("wards")
+        .select("id, ward_number")
+        .eq("panchayath_id", selectedPanchayath)
+        .eq("is_active", true)
+        .order("ward_number");
+
+      if (!isMounted) return;
+
+      // If no wards are found in the database, automatically insert wards 1 through expectedCount
+      if (!error && (!data || data.length === 0)) {
+        const numbers = createWardNumbers(expectedCount);
+        const newWards = numbers.map((num) => ({
+          panchayath_id: selectedPanchayath,
+          ward_number: num,
+          ward_name: `Ward ${num}`,
+          is_active: true,
+        }));
+
+        const { data: insertedWards, error: insertError } = await supabase
+          .from("wards")
+          .insert(newWards)
+          .select("id, ward_number")
+          .order("ward_number");
+
         if (!isMounted) return;
         setLoadingFormWards(false);
-        if (!error && data) {
-          setFormWards(data);
-          setSelectedWard(data[0]?.id ?? "");
-        } else {
-          setFormWards([]);
+
+        if (!insertError && insertedWards && insertedWards.length > 0) {
+          setFormWards(insertedWards);
+          setSelectedWard(insertedWards[0]?.id ?? "");
+          return;
         }
-      });
+      }
+
+      setLoadingFormWards(false);
+      if (!error && data && data.length > 0) {
+        setFormWards(data);
+        setSelectedWard(data[0]?.id ?? "");
+      } else {
+        setFormWards([]);
+        setSelectedWard("");
+      }
+    }
+
+    void loadOrGenerateWards();
 
     return () => {
       isMounted = false;
     };
-  }, [selectedPanchayath]);
+  }, [selectedPanchayath, locations.panchayaths]);
 
   const filteredStaff = staff.filter((member) => {
     const textMatch = `${member.full_name} ${member.mobile_number}`
