@@ -88,6 +88,16 @@ export const Route = createFileRoute("/admin/jobs")({
   }),
   component: AdminJobsPage,
 });
+const STAFF_WORK_STATUS_CONFIG: Record<
+  string,
+  { label: string; variant: "default" | "secondary" | "outline" | "destructive" }
+> = {
+  assigned: { label: "Assigned", variant: "secondary" },
+  in_progress: { label: "In Progress", variant: "default" },
+  completed: { label: "Completed", variant: "outline" },
+  unable_to_complete: { label: "Unable to Complete", variant: "destructive" },
+};
+
 
 function statusLabel(status: JobStatus) {
   if (status === "completed") return "Completed";
