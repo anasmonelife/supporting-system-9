@@ -64,7 +64,11 @@ export type AdminJob = {
 export type StaffJob = Omit<AdminJob, "applicants"> & {
   is_claimed: boolean;
   details: AdminJob["details"];
+  work_status?: import("./jobs.types").StaffWorkStatus;
+  remarks?: string | null;
+  status_updated_at?: string | null;
 };
+
 
 export const listAdminJobs = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -423,5 +427,15 @@ export const listStaffJobs = createServerFn({ method: "GET" })
         status_updated_at: app?.status_updated_at ?? null,
       };
     });
+  });
+export const claimJob = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => claimJobSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const db = asJobsClient(context.supabase);
+    await assertActiveStaff(db, context.userId);
+    const { data: result, error } = await db.rpc("claim_job_slot", { _job_id: data.job_id });
+    if (error) throw new Error("Could not claim this job. Refresh and try again.");
+    return { status: result };
   });
 
