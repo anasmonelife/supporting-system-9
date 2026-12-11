@@ -54,6 +54,32 @@ type JobApplicationRow = {
   updated_at: string;
 };
 
+export type StaffWorkStatus = "assigned" | "in_progress" | "completed" | "unable_to_complete";
+
+export interface StaffJob {
+  id: string;
+  title: string;
+  short_description: string;
+  start_date: string;
+  end_date: string;
+  status: JobStatus;
+  available_slots: number;
+  current_applied_count: number;
+  remaining_slots: number;
+  has_claimed: boolean;
+  categories: Array<{ id: string; name: string }>;
+  panchayath_id: string | null;
+  ward_id: string | null;
+  location_label: string;
+  explanation?: string;
+  contact_person_name?: string;
+  contact_person_phone?: string;
+  // New fields for staff progress tracking:
+  work_status?: StaffWorkStatus;
+  remarks?: string | null;
+  status_updated_at?: string | null;
+}
+
 export type JobsDatabase = Omit<Database, "public"> & {
   public: Omit<Database["public"], "Tables" | "Functions" | "Enums"> & {
     Tables: Pick<
