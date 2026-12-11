@@ -369,25 +369,52 @@ function JobDetailDialog({
             )}
 
             <div>
-              <h4 className="mb-2 font-semibold text-foreground">
-                Claimed Staff Applicants ({job.applicants.length})
-              </h4>
-              {job.applicants.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No staff members have claimed a slot yet.</p>
-              ) : (
-                <div className="divide-y rounded-md border">
-                  {job.applicants.map((app) => (
-                    <div key={app.staff_id} className="flex items-center justify-between p-2.5 text-xs">
-                      <span className="font-medium">{app.full_name}</span>
-                      <span className="text-muted-foreground">
-                        {new Date(app.applied_at).toLocaleString()}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+  <h4 className="mb-2 font-semibold text-foreground">
+    Claimed Staff Applicants ({job.applicants.length})
+  </h4>
+  {job.applicants.length === 0 ? (
+    <p className="text-xs text-muted-foreground">No staff members have claimed a slot yet.</p>
+  ) : (
+    <div className="space-y-3">
+      {job.applicants.map((app) => {
+        const statusConfig =
+          STAFF_WORK_STATUS_CONFIG[app.work_status] ?? { label: app.work_status, variant: "secondary" };
+
+        return (
+          <div key={app.staff_id} className="rounded-lg border p-3 text-xs space-y-2 bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-semibold text-foreground text-sm">{app.full_name}</p>
+                {app.mobile_number && (
+                  <p className="text-muted-foreground font-mono">{app.mobile_number}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant={statusConfig.variant}>{statusConfig.label}</Badge>
+                <span className="text-muted-foreground">
+                  Claimed: {new Date(app.applied_at).toLocaleDateString()}
+                </span>
+              </div>
             </div>
+
+            {app.remarks && (
+              <div className="rounded bg-muted/60 p-2 text-foreground">
+                <span className="font-medium text-muted-foreground">Staff Remarks: </span>
+                {app.remarks}
+                {app.status_updated_at && (
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    Updated: {new Date(app.status_updated_at).toLocaleString()}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
+        );
+      })}
+    </div>
+  )}
+</div>
+
 
           <div className="flex justify-end gap-2 border-t pt-3">
             <Button variant="outline" onClick={onClose}>
