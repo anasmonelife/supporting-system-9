@@ -71,6 +71,75 @@ function StaffDashboardPage() {
     staleTime: 10_000,
   });
 
+// Inside ClaimedJobCard component:
+const [dialogOpen, setDialogOpen] = useState(false);
+const [status, setStatus] = useState<StaffWorkStatus>(job.work_status ?? "assigned");
+const [remarks, setRemarks] = useState(job.remarks ?? "");
+
+const updateMutation = useMutation({
+  mutationFn: () => updateStaffJobStatus({ data: { jobId: job.id, workStatus: status, remarks } }),
+  onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: ["staff-jobs"] });
+    toast.success("Job status and remarks updated successfully");
+    setDialogOpen(false);
+  },
+  onError: (err: any) => {
+    toast.error(err.message || "Failed to update status");
+  }
+});
+const statusBadges: Record<StaffWorkStatus, { label: string; className: string }> = {
+  assigned: { label: "Assigned", className: "bg-blue-100 text-blue-800 border-blue-200" },
+  in_progress: { label: "In Progress", className: "bg-amber-100 text-amber-800 border-amber-200" },
+  completed: { label: "Completed", className: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  unable_to_complete: { label: "Unable to Complete", className: "bg-rose-100 text-rose-800 border-rose-200" },
+};
+<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+  <DialogTrigger asChild>
+    <Button variant="outline" size="sm" className="mt-3">
+      Update Status & Remarks
+    </Button>
+  </DialogTrigger>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>Update Work Status</DialogTitle>
+      <DialogDescription>{job.title}</DialogDescription>
+    </DialogHeader>
+    <div className="space-y-4 py-2">
+      <div>
+        <label className="text-sm font-medium">Status</label>
+        <Select value={status} onValueChange={(val: StaffWorkStatus) => setStatus(val)}>
+          <SelectTrigger className="mt-1">
+            <SelectValue placeholder="Select status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="in_progress">🟡 In Progress</SelectItem>
+            <SelectItem value="completed">🟢 Completed</SelectItem>
+            <SelectItem value="unable_to_complete">🔴 Unable to Complete</SelectItem>
+            <SelectItem value="assigned">🔵 Assigned (Not Started)</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div>
+        <label className="text-sm font-medium">Remarks / Progress Notes</label>
+        <Textarea
+          className="mt-1"
+          rows={3}
+          placeholder="E.g., Finished Ward 4 visits, submitted report to coordinator."
+          value={remarks}
+          onChange={(e) => setRemarks(e.target.value)}
+        />
+      </div>
+    </div>
+    <DialogFooter>
+      <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
+      <Button onClick={() => updateMutation.mutate()} disabled={updateMutation.isPending}>
+        {updateMutation.isPending ? "Saving..." : "Save Status"}
+      </Button>
+    </DialogFooter>
+  </DialogContent>
+</Dialog>
+
+  
   const claimMutation = useMutation({
     mutationFn: (jobId: string) => claimJob({ data: { job_id: jobId } }),
     onSuccess: (res) => {
