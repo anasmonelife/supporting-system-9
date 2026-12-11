@@ -133,36 +133,35 @@ function ScheduleBadge({ job }: { job: AdminJob }) {
   return <Badge variant={variant}>{schedule.label}</Badge>;
 }
 
-function JobStatusAction({
+function JobStatusSelector({
   job,
   busy,
   onChange,
 }: {
   job: AdminJob;
   busy: boolean;
-  onChange: (jobId: string, status: "open" | "closed") => void;
+  onChange: (jobId: string, status: JobStatus) => void;
 }) {
-  if (job.status === "completed") return null;
-  if (job.status === "locked")
-    return <span className="text-sm text-muted-foreground">All slots filled</span>;
-  const nextStatus = job.status === "open" ? "closed" : "open";
-  const label = nextStatus === "closed" ? "Close" : "Reopen";
-  const Icon = nextStatus === "closed" ? X : RotateCcw;
-
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      disabled={busy || (nextStatus === "open" && job.current_applied_count >= job.available_slots)}
-      onClick={(e) => {
-        e.stopPropagation();
-        onChange(job.id, nextStatus);
-      }}
-    >
-      <Icon className="mr-1.5 size-3.5" aria-hidden="true" />
-      {label}
-    </Button>
+    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+      <Select
+        value={job.status}
+        disabled={busy}
+        onValueChange={(val) => onChange(job.id, val as JobStatus)}
+      >
+        <SelectTrigger className="h-8 w-28 text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="open" disabled={job.current_applied_count >= job.available_slots}>
+            Open
+          </SelectItem>
+          <SelectItem value="locked">Locked</SelectItem>
+          <SelectItem value="closed">Closed</SelectItem>
+          <SelectItem value="completed">Completed</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
