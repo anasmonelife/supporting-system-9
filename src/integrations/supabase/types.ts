@@ -185,49 +185,55 @@ export type Database = {
       jobs: {
         Row: {
           available_slots: number
+          completed_at: string | null
           created_at: string
           created_by: string | null
           current_applied_count: number
           end_date: string
           id: string
-          panchayath_id: string
+          panchayath_id: string | null
           short_description: string
           start_date: string
           status: Database["public"]["Enums"]["job_status"]
           title: string
           updated_at: string
-          ward_id: string
+          ward_id: string | null
+          ward_number: number | null
         }
         ComputedFields: never
         Insert: {
           available_slots?: number
+          completed_at?: string | null
           created_at?: string
           created_by?: string | null
           current_applied_count?: number
           end_date: string
           id?: string
-          panchayath_id: string
+          panchayath_id?: string | null
           short_description: string
           start_date: string
           status?: Database["public"]["Enums"]["job_status"]
           title: string
           updated_at?: string
-          ward_id: string
+          ward_id?: string | null
+          ward_number?: number | null
         }
         Update: {
           available_slots?: number
+          completed_at?: string | null
           created_at?: string
           created_by?: string | null
           current_applied_count?: number
           end_date?: string
           id?: string
-          panchayath_id?: string
+          panchayath_id?: string | null
           short_description?: string
           start_date?: string
           status?: Database["public"]["Enums"]["job_status"]
           title?: string
           updated_at?: string
-          ward_id?: string
+          ward_id?: string | null
+          ward_number?: number | null
         }
         Relationships: [
           {
@@ -246,7 +252,7 @@ export type Database = {
           },
         ]
       }
-           panchayaths: {
+      panchayaths: {
         Row: {
           created_at: string
           district: string
@@ -255,7 +261,7 @@ export type Database = {
           is_demo: boolean
           name: string
           updated_at: string
-          ward_count: number | null     // <-- Add this
+          ward_count: number | null
         }
         ComputedFields: never
         Insert: {
@@ -266,7 +272,7 @@ export type Database = {
           is_demo?: boolean
           name: string
           updated_at?: string
-          ward_count?: number | null    // <-- Add this
+          ward_count?: number | null
         }
         Update: {
           created_at?: string
@@ -276,11 +282,10 @@ export type Database = {
           is_demo?: boolean
           name?: string
           updated_at?: string
-          ward_count?: number | null    // <-- Add this
+          ward_count?: number | null
         }
         Relationships: []
       }
-
       profiles: {
         Row: {
           created_at: string
@@ -322,6 +327,7 @@ export type Database = {
           updated_at: string
           user_id: string
           ward_id: string
+          ward_number: number | null
         }
         ComputedFields: never
         Insert: {
@@ -333,6 +339,7 @@ export type Database = {
           updated_at?: string
           user_id: string
           ward_id: string
+          ward_number?: number | null
         }
         Update: {
           created_at?: string
@@ -343,6 +350,7 @@ export type Database = {
           updated_at?: string
           user_id?: string
           ward_id?: string
+          ward_number?: number | null
         }
         Relationships: [
           {
@@ -502,7 +510,7 @@ export type Database = {
         | "locations:manage"
       app_role: "super_admin" | "admin" | "staff"
       job_application_status: "applied"
-      job_status: "open" | "locked" | "closed"
+      job_status: "open" | "locked" | "closed" | "completed"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -638,7 +646,7 @@ export const Constants = {
       ],
       app_role: ["super_admin", "admin", "staff"],
       job_application_status: ["applied"],
-      job_status: ["open", "locked", "closed"],
+      job_status: ["open", "locked", "closed", "completed"],
     },
   },
 } as const
