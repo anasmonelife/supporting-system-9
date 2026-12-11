@@ -58,8 +58,15 @@ export type AdminJob = {
     contact_person_name: string;
     contact_phone_number: string;
   } | null;
-  applicants: { staff_id: string; full_name: string; applied_at: string }[];
-};
+   applicants: {
+    staff_id: string;
+    full_name: string;
+    mobile_number: string | null;
+    applied_at: string;
+    work_status: import("./jobs.types").StaffWorkStatus;
+    remarks: string | null;
+    status_updated_at: string | null;
+  }[];
 
 export type StaffJob = Omit<AdminJob, "applicants"> & {
   is_claimed: boolean;
