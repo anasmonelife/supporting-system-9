@@ -265,6 +265,7 @@ function JobRow({
           </Button>
           <JobStatusAction job={job} busy={busy} onChange={onChange} />
           <JobCompletionAction job={job} busy={busy} onComplete={onComplete} />
+          <JobStatusSelector job={job} busy={busy} onChange={onChange} />
         </div>
       </TableCell>
     </TableRow>
