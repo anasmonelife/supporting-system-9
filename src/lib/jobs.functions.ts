@@ -143,7 +143,13 @@ export const listAdminJobs = createServerFn({ method: "GET" })
     const categoryNameById = new Map((categoriesResult.data ?? []).map((item) => [item.id, item.name]));
     const panchayathById = new Map((panchayathsResult.data ?? []).map((item) => [item.id, item.name]));
     const wardById = new Map((wardsResult.data ?? []).map((item) => [item.id, item]));
-    const profileNameById = new Map((profilesResult.data ?? []).map((item) => [item.user_id, item.full_name]));
+   
+    const profileById = new Map(
+      (profilesResult.data ?? []).map((item) => [
+        item.user_id,
+        { full_name: item.full_name, mobile_number: item.mobile_number },
+      ])
+    );
 
     return jobs.map((job) => {
       const ward = job.ward_id ? wardById.get(job.ward_id) : undefined;
@@ -178,13 +184,21 @@ export const listAdminJobs = createServerFn({ method: "GET" })
               contact_phone_number: details.contact_phone_number,
             }
           : null,
-        applicants: (applicationsResult.data ?? [])
+                applicants: (applicationsResult.data ?? [])
           .filter((application) => application.job_id === job.id)
-          .map((application) => ({
-            staff_id: application.staff_id,
-            full_name: profileNameById.get(application.staff_id) ?? "Staff member",
-            applied_at: application.created_at,
-          })),
+          .map((application) => {
+            const profile = profileById.get(application.staff_id);
+            return {
+              staff_id: application.staff_id,
+              full_name: profile?.full_name ?? "Staff member",
+              mobile_number: profile?.mobile_number ?? null,
+              applied_at: application.created_at,
+              work_status: (application.work_status as any) ?? "assigned",
+              remarks: application.remarks ?? null,
+              status_updated_at: application.status_updated_at ?? null,
+            };
+          }),
+
       };
     });
   });
@@ -264,32 +278,36 @@ export const updateJobStatus = createServerFn({ method: "POST" })
   .inputValidator((input) => jobStatusSchema.parse(input))
   .handler(async ({ data, context }) => {
     await assertJobAdmin(context.supabase, context.userId);
-    if (data.status === "locked") {
-      throw new Error("A job becomes locked automatically when all slots are taken.");
-    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = adminJobsClient(supabaseAdmin);
+
     const { data: job, error: jobError } = await db
       .from("jobs")
       .select("status, available_slots, current_applied_count, completed_at")
       .eq("id", data.job_id)
       .maybeSingle();
+
     if (jobError || !job) throw new Error("Job not found.");
-    if (job.status === "completed") {
-      if (data.status === "completed") return { ok: true };
-      throw new Error("Completed jobs cannot be reopened or changed.");
-    }
+
     if (data.status === "open" && job.current_applied_count >= job.available_slots) {
-      throw new Error("A full job cannot be reopened.");
+      throw new Error("A job with all slots filled cannot be set to open.");
     }
-    const update =
-      data.status === "completed"
-        ? { status: "completed" as const, completed_at: new Date().toISOString() }
-        : { status: data.status };
+
+    const update: { status: JobStatus; completed_at?: string | null } = {
+      status: data.status,
+    };
+
+    if (data.status === "completed") {
+      update.completed_at = new Date().toISOString();
+    } else if (job.completed_at) {
+      update.completed_at = null;
+    }
+
     const { error } = await db.from("jobs").update(update).eq("id", data.job_id);
     if (error) throw new Error("Could not update the job status.");
     return { ok: true };
   });
+
 import { z } from "zod";
 
 export const updateStaffWorkStatusSchema = z.object({
