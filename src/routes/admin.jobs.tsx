@@ -193,6 +193,7 @@ function JobCompletionAction({
   );
 }
 
+// Around line 205 in JobRow:
 function JobRow({
   job,
   busy,
@@ -202,10 +203,11 @@ function JobRow({
 }: {
   job: AdminJob;
   busy: boolean;
-  onChange: (jobId: string, status: "open" | "closed") => void;
+  onChange: (jobId: string, status: JobStatus) => void;
   onComplete: (jobId: string) => void;
   onSelect: (job: AdminJob) => void;
-}) {
+})
+ {
   return (
     <TableRow
       className="cursor-pointer transition-colors hover:bg-muted/50"
