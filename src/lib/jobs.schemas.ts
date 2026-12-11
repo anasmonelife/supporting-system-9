@@ -37,8 +37,9 @@ export const jobCreateSchema = z
 
 export const jobStatusSchema = z.object({
   job_id: z.string().uuid(),
-  status: z.enum(["open", "closed", "completed"] satisfies [JobStatus, ...JobStatus[]]),
+  status: z.enum(["open", "locked", "closed", "completed"] satisfies [JobStatus, ...JobStatus[]]),
 });
+
 
 export const claimJobSchema = z.object({ job_id: z.string().uuid() });
 
