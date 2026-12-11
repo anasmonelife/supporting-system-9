@@ -101,10 +101,12 @@ export const listAdminJobs = createServerFn({ method: "GET" })
         db.from("job_private_details").select("*").in("job_id", jobIds),
         db.from("job_category_mappings").select("job_id, category_id").in("job_id", jobIds),
         db
+                 
           .from("job_applications")
-          .select("job_id, staff_id, created_at")
+          .select("job_id, staff_id, created_at, work_status, remarks, status_updated_at")
           .in("job_id", jobIds)
           .eq("status", "applied"),
+
         panchayathIds.length
           ? db.from("panchayaths").select("id, name").in("id", panchayathIds)
           : Promise.resolve({ data: [], error: null }),
@@ -128,9 +130,10 @@ export const listAdminJobs = createServerFn({ method: "GET" })
       categoryIds.length
         ? db.from("job_categories").select("id, name").in("id", categoryIds)
         : Promise.resolve({ data: [], error: null }),
-      staffIds.length
-        ? db.from("profiles").select("user_id, full_name").in("user_id", staffIds)
+            staffIds.length
+        ? db.from("profiles").select("user_id, full_name, mobile_number").in("user_id", staffIds)
         : Promise.resolve({ data: [], error: null }),
+
     ]);
     if (categoriesResult.error || profilesResult.error) {
       throw new Error("Could not load job applicants and categories.");
