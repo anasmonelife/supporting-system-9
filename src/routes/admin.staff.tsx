@@ -536,15 +536,19 @@ function StaffPage() {
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="pointer-events-auto w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={dateOfBirth ? new Date(`${dateOfBirth}T00:00:00`) : undefined}
-                    onSelect={(date) => setDateOfBirth(date ? format(date, "yyyy-MM-dd") : "")}
-                    disabled={{ after: new Date() }}
-                    initialFocus
-                    className="pointer-events-auto p-3"
-                  />
-                </PopoverContent>
+  <Calendar
+    mode="single"
+    captionLayout="dropdown"
+    startMonth={new Date(1940, 0)}
+    endMonth={new Date()}
+    selected={dateOfBirth ? new Date(`${dateOfBirth}T00:00:00`) : undefined}
+    onSelect={(date) => setDateOfBirth(date ? format(date, "yyyy-MM-dd") : "")}
+    disabled={{ after: new Date() }}
+    initialFocus
+    className="pointer-events-auto p-3"
+  />
+</PopoverContent>
+
               </Popover>
             </FormField>
             <div className="grid gap-4 sm:grid-cols-2">
