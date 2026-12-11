@@ -414,16 +414,16 @@ function JobDetailDialog({
           </div>
         );
       })}
-    </div>
+</div>
   )}
 </div>
-
+          </div>
 
           <div className="flex justify-end gap-2 border-t pt-3">
             <Button variant="outline" onClick={onClose}>
               Close
             </Button>
-            <JobStatusAction
+            <JobStatusSelector
               job={job}
               busy={busy}
               onChange={(jobId, nextStatus) => {
