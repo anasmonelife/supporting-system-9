@@ -276,7 +276,6 @@ export const updateJobStatus = createServerFn({ method: "POST" })
     if (error) throw new Error("Could not update the job status.");
     return { ok: true };
   });
-
 import { z } from "zod";
 
 export const updateStaffWorkStatusSchema = z.object({
@@ -308,34 +307,23 @@ export const updateStaffJobStatus = createServerFn({ method: "POST" })
 
     return { success: true };
   });
-    const { data: applications, error: applicationsError } = await db
-      .from("job_applications")
-      .select("job_id, work_status, remarks, status_updated_at")
-      .eq("staff_id", context.userId);
-
-    const appMap = new Map((applications ?? []).map((app) => [app.job_id, app]));
-    const app = appMap.get(job.id);
-    return {
-      ...job,
-      has_claimed: !!app,
-      work_status: (app?.work_status as StaffWorkStatus) ?? "assigned",
-      remarks: app?.remarks ?? null,
-      status_updated_at: app?.status_updated_at ?? null,
-    };
-
 
 export const listStaffJobs = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<StaffJob[]> => {
     const db = asJobsClient(context.supabase);
     await assertActiveStaff(db, context.userId);
+
     const { data: applications, error: applicationsError } = await db
       .from("job_applications")
-      .select("job_id")
+      .select("job_id, work_status, remarks, status_updated_at")
       .eq("staff_id", context.userId)
       .eq("status", "applied");
+
     if (applicationsError) throw new Error("Could not load your claimed jobs.");
-    const claimedIds = [...new Set((applications ?? []).map((application) => application.job_id))];
+
+    const appMap = new Map((applications ?? []).map((app) => [app.job_id, app]));
+    const claimedIds = [...appMap.keys()];
 
     const [openJobsResult, claimedJobsResult] = await Promise.all([
       db.from("jobs").select("*").eq("status", "open").order("start_date"),
@@ -343,9 +331,11 @@ export const listStaffJobs = createServerFn({ method: "GET" })
         ? db.from("jobs").select("*").in("id", claimedIds)
         : Promise.resolve({ data: [], error: null }),
     ]);
+
     if (openJobsResult.error || claimedJobsResult.error) {
       throw new Error("Could not load available jobs.");
     }
+
     const jobsById = new Map(
       [...(openJobsResult.data ?? []), ...(claimedJobsResult.data ?? [])].map((job) => [job.id, job]),
     );
@@ -357,6 +347,7 @@ export const listStaffJobs = createServerFn({ method: "GET" })
       ...new Set(jobs.map((job) => job.panchayath_id).filter((id): id is string => id !== null)),
     ];
     const wardIds = [...new Set(jobs.map((job) => job.ward_id).filter((id): id is string => id !== null))];
+
     const [assignmentsResult, detailsResult, panchayathsResult, wardsResult] = await Promise.all([
       db.from("job_category_mappings").select("job_id, category_id").in("job_id", jobIds),
       claimedIds.length
@@ -369,6 +360,7 @@ export const listStaffJobs = createServerFn({ method: "GET" })
         ? db.from("wards").select("id, ward_number, ward_name").in("id", wardIds)
         : Promise.resolve({ data: [], error: null }),
     ]);
+
     if (
       assignmentsResult.error ||
       detailsResult.error ||
@@ -377,6 +369,7 @@ export const listStaffJobs = createServerFn({ method: "GET" })
     ) {
       throw new Error("Could not load job information.");
     }
+
     const categoryIds = [...new Set((assignmentsResult.data ?? []).map((assignment) => assignment.category_id))];
     const categoriesResult = categoryIds.length
       ? await db.from("job_categories").select("id, name").in("id", categoryIds)
@@ -387,7 +380,6 @@ export const listStaffJobs = createServerFn({ method: "GET" })
     const detailsByJob = new Map((detailsResult.data ?? []).map((item) => [item.job_id, item]));
     const panchayathById = new Map((panchayathsResult.data ?? []).map((item) => [item.id, item.name]));
     const wardById = new Map((wardsResult.data ?? []).map((item) => [item.id, item]));
-    const claimedSet = new Set(claimedIds);
 
     return jobs.map((job) => {
       const ward = job.ward_id ? wardById.get(job.ward_id) : undefined;
@@ -398,6 +390,8 @@ export const listStaffJobs = createServerFn({ method: "GET" })
       const wardName = job.ward_id
         ? `Ward ${ward?.ward_number ?? "—"}${ward?.ward_name ? ` · ${ward.ward_name}` : ""}`
         : "All Wards";
+      const app = appMap.get(job.id);
+
       return {
         id: job.id,
         title: job.title,
@@ -423,18 +417,11 @@ export const listStaffJobs = createServerFn({ method: "GET" })
             }
           : null,
         applicants: [],
-        is_claimed: claimedSet.has(job.id),
+        is_claimed: !!app,
+        work_status: (app?.work_status as any) ?? "assigned",
+        remarks: app?.remarks ?? null,
+        status_updated_at: app?.status_updated_at ?? null,
       };
     });
   });
 
-export const claimJob = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input) => claimJobSchema.parse(input))
-  .handler(async ({ data, context }) => {
-    const db = asJobsClient(context.supabase);
-    await assertActiveStaff(db, context.userId);
-    const { data: result, error } = await db.rpc("claim_job_slot", { _job_id: data.job_id });
-    if (error) throw new Error("Could not claim this job. Refresh and try again.");
-    return { status: result };
-  });
