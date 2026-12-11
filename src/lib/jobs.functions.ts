@@ -58,7 +58,8 @@ export type AdminJob = {
     contact_person_name: string;
     contact_phone_number: string;
   } | null;
-   applicants: {
+  // Line 61-73: Add the missing '};' after applicants
+  applicants: {
     staff_id: string;
     full_name: string;
     mobile_number: string | null;
@@ -67,8 +68,10 @@ export type AdminJob = {
     remarks: string | null;
     status_updated_at: string | null;
   }[];
+};
 
 export type StaffJob = Omit<AdminJob, "applicants"> & {
+
   is_claimed: boolean;
   details: AdminJob["details"];
   work_status?: import("./jobs.types").StaffWorkStatus;
@@ -316,21 +319,22 @@ export const updateStaffWorkStatusSchema = z.object({
   remarks: z.string().max(1000, "Remarks must be 1000 characters or less").optional(),
 });
 
+// Line 319-335: Standardize createServerFn inputValidator & data
 export const updateStaffJobStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => updateStaffWorkStatusSchema.parse(input))
-  .handler(async ({ input, context }) => {
+  .inputValidator((input) => updateStaffWorkStatusSchema.parse(input))
+  .handler(async ({ data, context }) => {
     const db = asJobsClient(context.supabase);
     await assertActiveStaff(db, context.userId);
 
     const { error } = await db
       .from("job_applications")
       .update({
-        work_status: input.workStatus,
-        remarks: input.remarks?.trim() || null,
+        work_status: data.workStatus,
+        remarks: data.remarks?.trim() || null,
         status_updated_at: new Date().toISOString(),
       })
-      .eq("job_id", input.jobId)
+      .eq("job_id", data.jobId)
       .eq("staff_id", context.userId);
 
     if (error) {
@@ -339,6 +343,7 @@ export const updateStaffJobStatus = createServerFn({ method: "POST" })
 
     return { success: true };
   });
+
 
 export const listStaffJobs = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
