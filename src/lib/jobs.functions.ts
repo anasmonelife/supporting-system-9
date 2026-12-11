@@ -277,6 +277,53 @@ export const updateJobStatus = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+import { z } from "zod";
+
+export const updateStaffWorkStatusSchema = z.object({
+  jobId: z.string().uuid("Invalid job ID"),
+  workStatus: z.enum(["assigned", "in_progress", "completed", "unable_to_complete"]),
+  remarks: z.string().max(1000, "Remarks must be 1000 characters or less").optional(),
+});
+
+export const updateStaffJobStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => updateStaffWorkStatusSchema.parse(input))
+  .handler(async ({ input, context }) => {
+    const db = asJobsClient(context.supabase);
+    await assertActiveStaff(db, context.userId);
+
+    const { error } = await db
+      .from("job_applications")
+      .update({
+        work_status: input.workStatus,
+        remarks: input.remarks?.trim() || null,
+        status_updated_at: new Date().toISOString(),
+      })
+      .eq("job_id", input.jobId)
+      .eq("staff_id", context.userId);
+
+    if (error) {
+      throw new Error(`Failed to update job status: ${error.message}`);
+    }
+
+    return { success: true };
+  });
+    const { data: applications, error: applicationsError } = await db
+      .from("job_applications")
+      .select("job_id, work_status, remarks, status_updated_at")
+      .eq("staff_id", context.userId);
+
+    const appMap = new Map((applications ?? []).map((app) => [app.job_id, app]));
+    const app = appMap.get(job.id);
+    return {
+      ...job,
+      has_claimed: !!app,
+      work_status: (app?.work_status as StaffWorkStatus) ?? "assigned",
+      remarks: app?.remarks ?? null,
+      status_updated_at: app?.status_updated_at ?? null,
+    };
+
+
 export const listStaffJobs = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<StaffJob[]> => {
