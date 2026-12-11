@@ -38,3 +38,4 @@ use the editor.
 - Keep standard Admin mobile sign-in server-side through non-deliverable email aliases; do not depend on Supabase Phone password auth or expose aliases to clients.
 - Keep sequential ward-number generation in a browser-safe utility with focused tests, so location forms can persist ward ranges without mixing range logic into the UI.
 - Keep job claims in an atomic database RPC and protected job details in a separate RLS-guarded table; server functions validate access before privileged reads so slots stay exclusive and contacts stay private.
+- Keep job performance calculations in a pure, browser-safe utility with focused tests so the dashboard uses consistent claim, completion, and slot metrics.

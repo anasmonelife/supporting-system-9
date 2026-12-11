@@ -44,11 +44,13 @@ export type AdminJob = {
   short_description: string;
   start_date: string;
   end_date: string;
-  panchayath_id: string;
-  ward_id: string;
+  panchayath_id: string | null;
+  ward_id: string | null;
   available_slots: number;
   current_applied_count: number;
   status: JobStatus;
+  created_at: string;
+  completed_at: string | null;
   location: string;
   category_names: string[];
   details: {
@@ -78,8 +80,10 @@ export const listAdminJobs = createServerFn({ method: "GET" })
     if (!jobs?.length) return [];
 
     const jobIds = jobs.map((job) => job.id);
-    const wardIds = [...new Set(jobs.map((job) => job.ward_id).filter(Boolean))];
-    const panchayathIds = [...new Set(jobs.map((job) => job.panchayath_id).filter(Boolean))];
+    const wardIds = [...new Set(jobs.map((job) => job.ward_id).filter((id): id is string => id !== null))];
+    const panchayathIds = [
+      ...new Set(jobs.map((job) => job.panchayath_id).filter((id): id is string => id !== null)),
+    ];
 
     const [detailsResult, assignmentsResult, applicationsResult, panchayathsResult, wardsResult] =
       await Promise.all([
@@ -128,20 +132,28 @@ export const listAdminJobs = createServerFn({ method: "GET" })
     const profileNameById = new Map((profilesResult.data ?? []).map((item) => [item.user_id, item.full_name]));
 
     return jobs.map((job) => {
-      const ward = wardById.get(job.ward_id);
+      const ward = job.ward_id ? wardById.get(job.ward_id) : undefined;
       const details = detailsByJob.get(job.id);
+      const panchayathName = job.panchayath_id
+        ? (panchayathById.get(job.panchayath_id) ?? "Panchayath")
+        : "All Panchayaths";
+      const wardName = job.ward_id
+        ? `Ward ${ward?.ward_number ?? "—"}${ward?.ward_name ? ` · ${ward.ward_name}` : ""}`
+        : "All Wards";
       return {
         id: job.id,
         title: job.title,
         short_description: job.short_description,
         start_date: job.start_date,
         end_date: job.end_date,
+        created_at: job.created_at,
+        completed_at: job.completed_at,
         panchayath_id: job.panchayath_id,
         ward_id: job.ward_id,
         available_slots: job.available_slots,
         current_applied_count: job.current_applied_count,
         status: job.status,
-        location: `${panchayathById.get(job.panchayath_id) ?? "Panchayath"} · Ward ${ward?.ward_number ?? "—"}${ward?.ward_name ? ` · ${ward.ward_name}` : ""}`,
+        location: `${panchayathName} · ${wardName}`,
         category_names: (assignmentsResult.data ?? [])
           .filter((assignment) => assignment.job_id === job.id)
           .map((assignment) => categoryNameById.get(assignment.category_id) ?? "Job category"),
@@ -176,22 +188,27 @@ export const createJob = createServerFn({ method: "POST" })
         .select("id")
         .in("id", data.category_ids)
         .eq("is_active", true),
-      db.from("panchayaths").select("id").eq("id", data.panchayath_id).eq("is_active", true).maybeSingle(),
-      db
-        .from("wards")
-        .select("id, panchayath_id")
-        .eq("id", data.ward_id)
-        .eq("is_active", true)
-        .maybeSingle(),
+      data.panchayath_id
+        ? db.from("panchayaths").select("id").eq("id", data.panchayath_id).eq("is_active", true).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      data.panchayath_id && data.ward_id
+        ? db
+            .from("wards")
+            .select("id, panchayath_id")
+            .eq("id", data.ward_id)
+            .eq("is_active", true)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
     ]);
     if (
       categoriesResult.error ||
       categoriesResult.data?.length !== data.category_ids.length ||
-      panchayathResult.error ||
-      !panchayathResult.data ||
-      wardResult.error ||
-      !wardResult.data ||
-      wardResult.data.panchayath_id !== data.panchayath_id
+      (data.panchayath_id && (panchayathResult.error || !panchayathResult.data)) ||
+      (data.ward_id &&
+        (!data.panchayath_id ||
+          wardResult.error ||
+          !wardResult.data ||
+          wardResult.data.panchayath_id !== data.panchayath_id))
     ) {
       throw new Error("Choose active categories and a ward in the selected panchayath.");
     }
@@ -203,8 +220,8 @@ export const createJob = createServerFn({ method: "POST" })
         short_description: data.short_description,
         start_date: data.start_date,
         end_date: data.end_date,
-        panchayath_id: data.panchayath_id,
-        ward_id: data.ward_id,
+        panchayath_id: data.panchayath_id ?? null,
+        ward_id: data.ward_id ?? null,
         available_slots: data.available_slots,
         created_by: context.userId,
       })
@@ -240,14 +257,22 @@ export const updateJobStatus = createServerFn({ method: "POST" })
     const db = adminJobsClient(supabaseAdmin);
     const { data: job, error: jobError } = await db
       .from("jobs")
-      .select("available_slots, current_applied_count")
+      .select("status, available_slots, current_applied_count, completed_at")
       .eq("id", data.job_id)
       .maybeSingle();
     if (jobError || !job) throw new Error("Job not found.");
+    if (job.status === "completed") {
+      if (data.status === "completed") return { ok: true };
+      throw new Error("Completed jobs cannot be reopened or changed.");
+    }
     if (data.status === "open" && job.current_applied_count >= job.available_slots) {
       throw new Error("A full job cannot be reopened.");
     }
-    const { error } = await db.from("jobs").update({ status: data.status }).eq("id", data.job_id);
+    const update =
+      data.status === "completed"
+        ? { status: "completed" as const, completed_at: new Date().toISOString() }
+        : { status: data.status };
+    const { error } = await db.from("jobs").update(update).eq("id", data.job_id);
     if (error) throw new Error("Could not update the job status.");
     return { ok: true };
   });
@@ -281,19 +306,21 @@ export const listStaffJobs = createServerFn({ method: "GET" })
     if (!jobs.length) return [];
 
     const jobIds = jobs.map((job) => job.id);
+    const panchayathIds = [
+      ...new Set(jobs.map((job) => job.panchayath_id).filter((id): id is string => id !== null)),
+    ];
+    const wardIds = [...new Set(jobs.map((job) => job.ward_id).filter((id): id is string => id !== null))];
     const [assignmentsResult, detailsResult, panchayathsResult, wardsResult] = await Promise.all([
       db.from("job_category_mappings").select("job_id, category_id").in("job_id", jobIds),
       claimedIds.length
         ? db.from("job_private_details").select("*").in("job_id", claimedIds)
         : Promise.resolve({ data: [], error: null }),
-      db
-        .from("panchayaths")
-        .select("id, name")
-        .in("id", [...new Set(jobs.map((job) => job.panchayath_id))]),
-      db
-        .from("wards")
-        .select("id, ward_number, ward_name")
-        .in("id", [...new Set(jobs.map((job) => job.ward_id))]),
+      panchayathIds.length
+        ? db.from("panchayaths").select("id, name").in("id", panchayathIds)
+        : Promise.resolve({ data: [], error: null }),
+      wardIds.length
+        ? db.from("wards").select("id, ward_number, ward_name").in("id", wardIds)
+        : Promise.resolve({ data: [], error: null }),
     ]);
     if (
       assignmentsResult.error ||
@@ -316,8 +343,14 @@ export const listStaffJobs = createServerFn({ method: "GET" })
     const claimedSet = new Set(claimedIds);
 
     return jobs.map((job) => {
-      const ward = wardById.get(job.ward_id);
+      const ward = job.ward_id ? wardById.get(job.ward_id) : undefined;
       const details = detailsByJob.get(job.id);
+      const panchayathName = job.panchayath_id
+        ? (panchayathById.get(job.panchayath_id) ?? "Panchayath")
+        : "All Panchayaths";
+      const wardName = job.ward_id
+        ? `Ward ${ward?.ward_number ?? "—"}${ward?.ward_name ? ` · ${ward.ward_name}` : ""}`
+        : "All Wards";
       return {
         id: job.id,
         title: job.title,
@@ -329,7 +362,9 @@ export const listStaffJobs = createServerFn({ method: "GET" })
         available_slots: job.available_slots,
         current_applied_count: job.current_applied_count,
         status: job.status,
-        location: `${panchayathById.get(job.panchayath_id) ?? "Panchayath"} · Ward ${ward?.ward_number ?? "—"}${ward?.ward_name ? ` · ${ward.ward_name}` : ""}`,
+        created_at: job.created_at,
+        completed_at: job.completed_at,
+        location: `${panchayathName} · ${wardName}`,
         category_names: (assignmentsResult.data ?? [])
           .filter((assignment) => assignment.job_id === job.id)
           .map((assignment) => categoryNameById.get(assignment.category_id) ?? "Job category"),

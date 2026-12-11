@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
 
-export type JobStatus = "open" | "locked" | "closed";
+export type JobStatus = "open" | "locked" | "closed" | "completed";
 export type JobApplicationStatus = "applied";
 
 type LocalTable<Row, Insert, Update> = {
@@ -18,13 +18,14 @@ type JobRow = {
   short_description: string;
   start_date: string;
   end_date: string;
-  panchayath_id: string;
-  ward_id: string;
+  panchayath_id: string | null;
+  ward_id: string | null;
   available_slots: number;
   current_applied_count: number;
   status: JobStatus;
   created_by: string | null;
   created_at: string;
+  completed_at: string | null;
   updated_at: string;
 };
 
@@ -61,7 +62,10 @@ export type JobsDatabase = Omit<Database, "public"> & {
     > & {
       jobs: LocalTable<
         JobRow,
-        Omit<JobRow, "id" | "current_applied_count" | "created_at" | "updated_at" | "status"> & {
+        Omit<
+          JobRow,
+          "id" | "current_applied_count" | "created_at" | "completed_at" | "updated_at" | "status"
+        > & {
           id?: string;
           current_applied_count?: number;
           status?: JobStatus;

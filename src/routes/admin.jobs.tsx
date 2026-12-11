@@ -3,7 +3,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
+  AlertTriangle,
   Calendar,
+  CheckCircle2,
+  Clock3,
   Eye,
   MapPin,
   Phone,
@@ -46,6 +49,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { categoriesQueryOptions, locationsQueryOptions } from "@/lib/admin-data";
 import { adminJobsQueryOptions } from "@/lib/admin-queries";
 import { createJob, updateJobStatus } from "@/lib/jobs.functions";
+import {
+  formatDuration,
+  formatTimestampUtc,
+  getFirstClaimDurationMs,
+  getJobPerformanceSummary,
+  getScheduleHealth,
+} from "@/lib/job-metrics";
 import { jobCreateSchema } from "@/lib/jobs.schemas";
 import { createWardNumbers } from "@/lib/location-utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -80,16 +90,37 @@ export const Route = createFileRoute("/admin/jobs")({
 });
 
 function statusLabel(status: JobStatus) {
+  if (status === "completed") return "Completed";
   if (status === "locked") return "Fully staffed";
   return status === "open" ? "Open" : "Closed";
 }
 
 function StatusBadge({ status }: { status: JobStatus }) {
   return (
-    <Badge variant={status === "open" ? "default" : status === "locked" ? "secondary" : "outline"}>
+    <Badge
+      variant={
+        status === "open" || status === "completed"
+          ? "default"
+          : status === "locked"
+            ? "secondary"
+            : "outline"
+      }
+    >
       {statusLabel(status)}
     </Badge>
   );
+}
+
+function ScheduleBadge({ job }: { job: AdminJob }) {
+  const schedule = getScheduleHealth(job);
+  const variant =
+    schedule.kind === "early" || schedule.kind === "on-time"
+      ? "default"
+      : schedule.kind === "late" || schedule.kind === "overdue"
+        ? "destructive"
+        : "outline";
+
+  return <Badge variant={variant}>{schedule.label}</Badge>;
 }
 
 function JobStatusAction({
@@ -101,6 +132,7 @@ function JobStatusAction({
   busy: boolean;
   onChange: (jobId: string, status: "open" | "closed") => void;
 }) {
+  if (job.status === "completed") return null;
   if (job.status === "locked")
     return <span className="text-sm text-muted-foreground">All slots filled</span>;
   const nextStatus = job.status === "open" ? "closed" : "open";
@@ -124,15 +156,45 @@ function JobStatusAction({
   );
 }
 
+function JobCompletionAction({
+  job,
+  busy,
+  onComplete,
+}: {
+  job: AdminJob;
+  busy: boolean;
+  onComplete: (jobId: string) => void;
+}) {
+  if (job.status === "completed") return null;
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={busy}
+      onClick={(event) => {
+        event.stopPropagation();
+        onComplete(job.id);
+      }}
+    >
+      <CheckCircle2 className="mr-1.5 size-3.5" aria-hidden="true" />
+      Mark completed
+    </Button>
+  );
+}
+
 function JobRow({
   job,
   busy,
   onChange,
+  onComplete,
   onSelect,
 }: {
   job: AdminJob;
   busy: boolean;
   onChange: (jobId: string, status: "open" | "closed") => void;
+  onComplete: (jobId: string) => void;
   onSelect: (job: AdminJob) => void;
 }) {
   return (
@@ -168,6 +230,14 @@ function JobRow({
         {job.current_applied_count} / {job.available_slots}
       </TableCell>
       <TableCell>{job.current_applied_count}</TableCell>
+      <TableCell className="whitespace-nowrap">
+        {getFirstClaimDurationMs(job) === null
+          ? "Awaiting first claim"
+          : `Claimed in ${formatDuration(getFirstClaimDurationMs(job) ?? 0)}`}
+      </TableCell>
+      <TableCell className="whitespace-nowrap">
+        <ScheduleBadge job={job} />
+      </TableCell>
       <TableCell className="text-right">
         <div className="flex items-center justify-end gap-2">
           <Button
@@ -183,6 +253,7 @@ function JobRow({
             <span className="sr-only sm:not-sr-only sm:ml-1">View</span>
           </Button>
           <JobStatusAction job={job} busy={busy} onChange={onChange} />
+          <JobCompletionAction job={job} busy={busy} onComplete={onComplete} />
         </div>
       </TableCell>
     </TableRow>
@@ -194,12 +265,15 @@ function JobDetailDialog({
   onClose,
   busy,
   onStatusChange,
+  onComplete,
 }: {
   job: AdminJob | null;
   onClose: () => void;
   busy: boolean;
-  onStatusChange: (jobId: string, status: "open" | "closed") => void;
+  onStatusChange: (jobId: string, status: JobStatus) => void;
+  onComplete: (jobId: string) => void;
 }) {
+  const claimDurationMs = job ? getFirstClaimDurationMs(job) : null;
   return (
     <Dialog
       open={Boolean(job)}
@@ -244,6 +318,21 @@ function JobDetailDialog({
                   </Badge>
                 ))}
               </div>
+            </div>
+
+            <div className="grid gap-3 rounded-md border p-3 text-xs sm:grid-cols-2">
+              <div className="flex items-center gap-2">
+                <Clock3 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span>
+                  First claim: {claimDurationMs === null ? "No claim recorded" : formatDuration(claimDurationMs)}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Calendar className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <ScheduleBadge job={job} />
+              </div>
+              <p>Posted: {formatTimestampUtc(job.created_at)}</p>
+              {job.completed_at && <p>Completed: {formatTimestampUtc(job.completed_at)}</p>}
             </div>
 
             {job.details && (
@@ -303,6 +392,14 @@ function JobDetailDialog({
                 onClose();
               }}
             />
+            <JobCompletionAction
+              job={job}
+              busy={busy}
+              onComplete={(jobId) => {
+                onComplete(jobId);
+                onClose();
+              }}
+            />
           </div>
         </DialogContent>
       )}
@@ -323,6 +420,7 @@ function AdminJobsPage() {
 
   const activeCategories = categories.filter((category) => category.is_active);
   const activePanchayaths = locations.panchayaths.filter((panchayath) => panchayath.is_active);
+  const performance = getJobPerformanceSummary(jobs);
 
   // "all" means open to all panchayaths
   const [selectedPanchayath, setSelectedPanchayath] = useState<string>("all");
@@ -448,11 +546,12 @@ function AdminJobsPage() {
     }
   }
 
-  async function changeStatus(jobId: string, status: "open" | "closed") {
+  async function changeStatus(jobId: string, status: JobStatus) {
     setBusyJobId(jobId);
     setErrorMessage("");
     try {
       await changeJobStatus({ data: { job_id: jobId, status } });
+      setNotice(status === "completed" ? "Job marked completed." : "Job status updated.");
       await queryClient.invalidateQueries({ queryKey: adminJobsQueryOptions.queryKey });
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not update the job status.");
@@ -495,6 +594,71 @@ function AdminJobsPage() {
           <InlineError message={errorMessage} />
         </div>
       )}
+
+      <section
+        aria-label="Job performance indicators"
+        className="mb-6 grid gap-3 sm:grid-cols-2 2xl:grid-cols-4"
+      >
+        <Card className="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">Average claim speed</p>
+              <p className="mt-2 text-2xl font-semibold">
+                {performance.averageClaimDurationMs === null
+                  ? "—"
+                  : formatDuration(performance.averageClaimDurationMs)}
+              </p>
+            </div>
+            <Clock3 className="size-5 text-muted-foreground" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Post time to first staff claim</p>
+        </Card>
+
+        <Card className="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">Finished early</p>
+              <p className="mt-2 text-2xl font-semibold">
+                {performance.earlyCompletionRate === null
+                  ? "—"
+                  : `${Math.round(performance.earlyCompletionRate * 100)}%`}
+              </p>
+            </div>
+            <CheckCircle2 className="size-5 text-muted-foreground" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {performance.completedJobs === 0
+              ? "No completed jobs yet"
+              : `${performance.earlyCompletedJobs} of ${performance.completedJobs} completed jobs`}
+          </p>
+        </Card>
+
+        <Card className="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">Slot fill rate</p>
+              <p className="mt-2 text-2xl font-semibold">
+                {performance.slotFillRate === null ? "—" : `${Math.round(performance.slotFillRate * 100)}%`}
+              </p>
+            </div>
+            <Users className="size-5 text-muted-foreground" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {performance.filledSlots} of {performance.totalSlots} staff slots filled
+          </p>
+        </Card>
+
+        <Card className="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">Needs attention</p>
+              <p className="mt-2 text-2xl font-semibold">{performance.overdueJobs}</p>
+            </div>
+            <AlertTriangle className="size-5 text-muted-foreground" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Open jobs past their end date</p>
+        </Card>
+      </section>
 
       {/* Clickable Open / Close Creation Card */}
       {isCreateOpen && (
@@ -703,13 +867,15 @@ function AdminJobsPage() {
                 <TableHead>Status</TableHead>
                 <TableHead>Slots</TableHead>
                 <TableHead>Applicants</TableHead>
+                <TableHead>Claim speed</TableHead>
+                <TableHead>Schedule</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {jobs.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
                     No jobs created yet. Click "+ Create a staff job" to post the first position.
                   </TableCell>
                 </TableRow>
@@ -720,6 +886,7 @@ function AdminJobsPage() {
                     job={job}
                     busy={busyJobId === job.id}
                     onChange={changeStatus}
+                    onComplete={(jobId) => void changeStatus(jobId, "completed")}
                     onSelect={setSelectedJob}
                   />
                 ))
@@ -734,6 +901,7 @@ function AdminJobsPage() {
         onClose={() => setSelectedJob(null)}
         busy={busyJobId === selectedJob?.id}
         onStatusChange={changeStatus}
+        onComplete={(jobId) => void changeStatus(jobId, "completed")}
       />
     </>
   );

@@ -29,11 +29,15 @@ export const jobCreateSchema = z
   .refine((value) => value.end_date >= value.start_date, {
     path: ["end_date"],
     message: "End date must be on or after the start date.",
+  })
+  .refine((value) => Boolean(value.panchayath_id) || !value.ward_id, {
+    path: ["ward_id"],
+    message: "Choose all wards when the job covers all panchayaths.",
   });
 
 export const jobStatusSchema = z.object({
   job_id: z.string().uuid(),
-  status: z.enum(["open", "locked", "closed"] satisfies [JobStatus, ...JobStatus[]]),
+  status: z.enum(["open", "closed", "completed"] satisfies [JobStatus, ...JobStatus[]]),
 });
 
 export const claimJobSchema = z.object({ job_id: z.string().uuid() });

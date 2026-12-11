@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { getRemainingSlots, hasOpenSlot, parseJobClaimResult } from "./job-utils";
-import { jobCreateSchema } from "./jobs.schemas";
+import { jobCreateSchema, jobStatusSchema } from "./jobs.schemas";
 
 const validJob = {
   title: "Community outreach",
@@ -21,6 +21,14 @@ describe("job management rules", () => {
   it("requires at least one available staff slot", () => {
     expect(jobCreateSchema.safeParse(validJob).success).toBe(true);
     expect(jobCreateSchema.safeParse({ ...validJob, available_slots: 0 }).success).toBe(false);
+  });
+
+  it("allows a completed job status and rejects a ward without a panchayath", () => {
+    const jobId = "123e4567-e89b-12d3-a456-426614174003";
+    expect(jobStatusSchema.safeParse({ job_id: jobId, status: "completed" }).success).toBe(true);
+    expect(
+      jobCreateSchema.safeParse({ ...validJob, panchayath_id: null, ward_id: validJob.ward_id }).success,
+    ).toBe(false);
   });
 
   it("shows one remaining slot when four of five places are taken", () => {

@@ -9,6 +9,7 @@
 - [ ] Add the dedicated email sign-in route and keep mobile sign-in limited to standard Admins.
 - [ ] Verify Super Admin dashboard sections in the preview.
 - [x] Build the Admin Jobs page with creation form, management table, and status controls.
+- [ ] Add completion tracking and performance indicators to `/admin/jobs`.
 - [ ] Build the staff dashboard with Available Jobs / My Claimed Jobs tabs and claim-gated details.
 - [ ] Reconcile job mapping names and restore the authenticated, atomic job-claim RPC.
 - [x] Confirm a separate staff mobile sign-in while keeping Admin sign-in restricted to administrators.
